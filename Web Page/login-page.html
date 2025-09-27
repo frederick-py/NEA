@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Login Form</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap');
+
+    body {
+      background: black;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+    }
+
+    h1 {
+      font-size: 70px;
+      font-family: 'Bebas Neue', sans-serif;
+      font-weight: 100;
+      text-align: center;
+      margin: 30px 0;
+      background: linear-gradient(90deg, #ff9900 0%, #ffdd00 50%, #ff9900 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .page-content {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+    }
+
+    .login-box {
+      background: rgb(24, 24, 24);
+      padding: 2rem;
+      border-radius: 12px;
+      width: 320px;
+      color: white;
+    }
+
+    .tabs {
+      display: flex;
+      justify-content: space-around;
+      margin-bottom: 1rem;
+    }
+
+    .tabs button {
+      flex: 1;
+      padding: 10px;
+      background: #333;
+      color: white;
+      border: none;
+      cursor: pointer;
+    }
+
+    .tabs button.active {
+      background: #ffaa00;
+    }
+
+    .login-box input[type="email"],
+    .login-box input[type="password"] {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      outline: none;
+      font-size: 14px;
+    }
+
+    .login-box input:focus {
+      border-color: #007bff;
+      box-shadow: 0 0 6px rgba(0,123,255,0.4);
+    }
+
+    .login-box button.submit-btn {
+      width: 100%;
+      padding: 10px;
+      margin-top: 1rem;
+      background: #ffaa00;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    .login-box button.submit-btn:hover {
+      background: #ffc400;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>Volt Cycle ⚡︎</h1>
+  <div class="page-content">
+    <div class="login-box">
+      <div class="tabs">
+        <button id="tab-register" class="active">Register</button>
+        <button id="tab-login">Login</button>
+      </div>
+
+      <!-- Register Form -->
+      <form id="registerForm">
+        <input type="email" id="reg-email" placeholder="Enter your email" required>
+        <input type="password" id="reg-password" placeholder="Enter your password" required>
+        <button type="submit" class="submit-btn">Register</button>
+      </form>
+
+      <!-- Login Form -->
+      <form id="loginForm" class="hidden">
+        <input type="email" id="login-email" placeholder="Enter your email" required>
+        <input type="password" id="login-password" placeholder="Enter your password" required>
+        <button type="submit" class="submit-btn">Login</button>
+      </form>
+
+    </div>
+  </div>
+
+  <script type="module">
+    // Firebase imports
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js";
+    import {getAnalytics} from "https://www.gstatic.com/firebasejs/12.3.0/firebase-analytics.js";
+    // Your Firebase config
+    const firebaseConfig = {
+  apiKey: "AIzaSyANNJ-AoREChW9zA31GhESkFpiXbTEfn84",
+  authDomain: "e-bike-part-picker.firebaseapp.com",
+  projectId: "e-bike-part-picker",
+  storageBucket: "e-bike-part-picker.appspot.com",
+  messagingSenderId: "648665577489",
+  appId: "1:648665577489:web:af277a1c8bb0ceff5159b0",
+  measurementId: "G-2M6MD4VYKX"
+    };
+
+    // Init Firebase
+    const app = initializeApp(firebaseConfig);
+    const analytics = getAnalytics(app);
+    const auth = getAuth(app)
+
+    // Tab switching
+    const tabRegister = document.getElementById("tab-register");
+    const tabLogin = document.getElementById("tab-login");
+    const registerForm = document.getElementById("registerForm");
+    const loginForm = document.getElementById("loginForm");
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    tabRegister.addEventListener("click", () => {
+      tabRegister.classList.add("active");
+      tabLogin.classList.remove("active");
+      registerForm.classList.remove("hidden");
+      loginForm.classList.add("hidden");
+    });
+
+    tabLogin.addEventListener("click", () => {
+      tabLogin.classList.add("active");
+      tabRegister.classList.remove("active");
+      loginForm.classList.remove("hidden");
+      registerForm.classList.add("hidden");
+    });
+
+    // Register
+
+
+    registerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("reg-email").value;
+      const password = document.getElementById("reg-password").value;
+
+       try {
+            await createUserWithEmailAndPassword(auth, email, password);
+            alert("✅ Successfully registered!");
+           window.location.href = "index.html"; // redirect
+          } catch (error) {
+            alert("⚠️ Error: " + error.message);
+          }
+        });
+
+    // Login
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("login-email").value;
+      const password = document.getElementById("login-password").value;
+
+      signInWithEmailAndPassword(auth, email, password)
+        .then((userCredential) => {
+          // ✅ Redirect to index.html
+          window.location.href = "index.html";
+        })
+        .catch((error) => {
+          alert(error.message);
+        });
+    });
+
+    // Logout
+    logoutBtn.addEventListener("click", () => {
+      signOut(auth).then(() => {
+        alert("Logged out");
+      });
+    });
+
+    // Track login state
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        console.log("Logged in:", user.email);
+        logoutBtn.classList.remove("hidden");
+      } else {
+        console.log("No user logged in");
+        logoutBtn.classList.add("hidden");
+      }
+    });
+  </script>
+</body>
+</html>

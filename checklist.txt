@@ -1,0 +1,17 @@
+Data Scraping:
+Wheels & Tyres
+
+Drivetrain
+
+Pedals
+
+Frames & Forks x
+
+Brakes & Shifters
+
+Seating
+
+Steering
+
+
+.extract data 
