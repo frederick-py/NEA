@@ -1,5 +1,6 @@
 import os
 import json
+import pandas as pd
 from flask import Flask, render_template, request, redirect, session
 from database import get_db_connection
 
@@ -8,7 +9,25 @@ app.secret_key = 'your-secret-key-change-this-in-production'  # Required for ses
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Helper functions for database queries
+# Temporary: Keep CSV loading for backwards compatibility during transition
+# TODO: Remove these and use database queries throughout
+DF_FRAMES = pd.read_csv(os.path.join(BASE_DIR, 'frames.csv'))
+DF_BATTERIES = pd.read_csv(os.path.join(BASE_DIR, 'batteries.csv'))
+DF_KITS = pd.read_csv(os.path.join(BASE_DIR, 'kits.csv'))
+DF_BRAKES = pd.read_csv(os.path.join(BASE_DIR, 'brakes.csv'))
+DF_TORQUE_ARMS = pd.read_csv(os.path.join(BASE_DIR, '..', 'torquearms.csv'))
+DF_TIRES = pd.read_csv(os.path.join(BASE_DIR, 'tires.csv'))
+DF_SURRONTHROTTLE = pd.read_csv(os.path.join(BASE_DIR, 'surronthrottle.csv'))
+DF_SEATS = pd.read_csv(os.path.join(BASE_DIR, 'seats.csv'))
+DF_PEGS = pd.read_csv(os.path.join(BASE_DIR, 'pegs.csv'))
+DF_LIGHTS = pd.read_csv(os.path.join(BASE_DIR, 'lights.csv'))
+DF_BRAKEROTORS = pd.read_csv(os.path.join(BASE_DIR, 'brakerotors.csv'))
+DF_FORKS = pd.read_csv(os.path.join(BASE_DIR, 'forks.csv'))
+DF_GRIPS = pd.read_csv(os.path.join(BASE_DIR, 'grips.csv'))
+DF_BATTERYBAGS = pd.read_csv(os.path.join(BASE_DIR, 'batterybags.csv'))
+DF_FRONTPLATE = pd.read_csv(os.path.join(BASE_DIR, 'frontplate.csv'))
+
+# Helper functions for database queries (for gradual migration)
 def get_all_frames():
     """Get all frames from database"""
     conn = get_db_connection()
@@ -273,46 +292,39 @@ def handle_product_selection(product_type):
 
 @app.route('/')
 def index():
-    # Get frame data for showcase (frames 1, 5, 8 = indices 0, 4, 7)
-    showcase_frames = [
-        {
-            'product_name': DF_FRAMES.loc[0, 'product_name'],
-            'brand': DF_FRAMES.loc[0, 'brand'],
-            'colour': DF_FRAMES.loc[0, 'colour'],
-            'price': DF_FRAMES.loc[0, 'product_price'],
-            'image': 'ProductImages/Frame1XX.png'
-        },
-        {
-            'product_name': DF_FRAMES.loc[4, 'product_name'],
-            'brand': DF_FRAMES.loc[4, 'brand'],
-            'colour': DF_FRAMES.loc[4, 'colour'],
-            'price': DF_FRAMES.loc[4, 'product_price'],
-            'image': 'ProductImages/Frame5XX.png'
-        },
-        {
-            'product_name': DF_FRAMES.loc[7, 'product_name'],
-            'brand': DF_FRAMES.loc[7, 'brand'],
-            'colour': DF_FRAMES.loc[7, 'colour'],
-            'price': DF_FRAMES.loc[7, 'product_price'],
-            'image': 'ProductImages/Frame8XX.png'
-        }
-    ]
+    # Get frame data for showcase (frames 1, 5, 8 = IDs 1, 5, 8)
+    frames = get_all_frames()
+    showcase_frames = []
+    
+    # Get frames at positions 0, 4, 7 (first, fifth, eighth)
+    for idx, image_name in [(0, 'Frame1XX.png'), (4, 'Frame5XX.png'), (7, 'Frame8XX.png')]:
+        if idx < len(frames):
+            frame = frames[idx]
+            showcase_frames.append({
+                'product_name': frame['product_name'],
+                'brand': frame['brand'],
+                'colour': frame['colour'],
+                'price': frame['product_price'],
+                'image': f'ProductImages/{image_name}'
+            })
+    
     return render_template('index.html', showcase_frames=showcase_frames)
 
 
 @app.route('/create-page2', methods=['GET'])
 def create_page2():
     # Present frames to choose from; template keeps state via hidden inputs
+    db_frames = get_all_frames()
     frames = []
-    for i in range(len(DF_FRAMES)):
+    for i, frame in enumerate(db_frames):
         frames.append({
             'index': i + 1,
-            'product_name': DF_FRAMES.loc[i, 'product_name'],
-            'brand': DF_FRAMES.loc[i, 'brand'],
-            'colour': DF_FRAMES.loc[i, 'colour'] if 'colour' in DF_FRAMES.columns else '',
-            'price': DF_FRAMES.loc[i, 'product_price'] if 'product_price' in DF_FRAMES.columns else '',
+            'product_name': frame['product_name'],
+            'brand': frame['brand'],
+            'colour': frame.get('colour', ''),
+            'price': frame.get('product_price', ''),
             # Prefer the frame-only image (FrameN.png) as the default
-            'image': DF_FRAMES.loc[i].get('image', f"ProductImages/Frame{i+1}.png")
+            'image': frame.get('image', f"ProductImages/Frame{i+1}.png")
         })
 
     return render_template('create-page2.html',
@@ -329,13 +341,14 @@ def create_page2():
 @app.route('/create-page.html')
 def create_page_template():
     # Pass frame data to template for tooltips
+    db_frames = get_all_frames()
     frames = []
-    for i in range(len(DF_FRAMES)):
+    for frame in db_frames:
         frames.append({
-            'product_name': DF_FRAMES.loc[i, 'product_name'],
-            'brand': DF_FRAMES.loc[i, 'brand'],
-            'colour': DF_FRAMES.loc[i, 'colour'].strip() if 'colour' in DF_FRAMES.columns else '',
-            'price': DF_FRAMES.loc[i, 'product_price'] if 'product_price' in DF_FRAMES.columns else ''
+            'product_name': frame['product_name'],
+            'brand': frame['brand'],
+            'colour': frame.get('colour', '').strip() if frame.get('colour') else '',
+            'price': frame.get('product_price', '')
         })
     return render_template('create-page.html', frames=frames)
 
