@@ -1,11 +1,24 @@
 import os
 import json
 import pandas as pd
-from flask import Flask, render_template, request, redirect, session
+from flask import Flask, render_template, request, redirect, session, jsonify
 from database import get_db_connection
+from algorithms import (
+    search_products, filter_by_price_range, sort_products,
+    check_battery_kit_compatibility, calculate_build_price,
+    validate_product_data, recommend_compatible_kits
+)
+from validation import (
+    validate_build_name, sanitize_input, validate_price,
+    validate_form_data, validate_search_query
+)
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = 'your-secret-key-change-this-in-production'  # Required for sessions
+app.secret_key = os.getenv('SECRET_KEY', 'your-secret-key-change-this-in-production')
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -454,6 +467,17 @@ def updateBuild(build_index):
     # Get the build name from the form
     build_name = request.form.get('build_name', 'Unnamed Build')
     
+    # Validate build name
+    name_validation = validate_build_name(build_name)
+    if not name_validation['valid']:
+        form_data = request.form.to_dict()
+        form_data['error_message'] = f"Error: {name_validation['message']}"
+        form_data['editing_build_index'] = build_index
+        return render_template('create-page2.html', **form_data)
+    
+    # Sanitize build name
+    build_name = sanitize_input(build_name)
+    
     # Load existing builds
     builds_file = os.path.join(BASE_DIR, 'saved_builds.json')
     try:
@@ -865,6 +889,17 @@ def saveBuild():
     # Get the build name from the form
     build_name = request.form.get('build_name', 'Unnamed Build')
     
+    # Validate build name
+    name_validation = validate_build_name(build_name)
+    if not name_validation['valid']:
+        # Return error to template
+        form_data = request.form.to_dict()
+        form_data['error_message'] = f"Error: {name_validation['message']}"
+        return render_template('create-page2.html', **form_data)
+    
+    # Sanitize build name
+    build_name = sanitize_input(build_name)
+    
     # Check for duplicate build name
     builds_file = os.path.join(BASE_DIR, 'saved_builds.json')
     try:
@@ -1265,6 +1300,185 @@ def submitBatteryBags():
 @app.route('/submitFrontPlate', methods=['POST'])
 def submitFrontPlate():
     return handle_product_selection('frontplates')
+
+
+# New algorithm-based routes for enhanced functionality
+
+@app.route('/api/search', methods=['GET'])
+def search_api():
+    """
+    Search endpoint using search algorithm
+    Query params: q (search term), category (frames/batteries/kits)
+    """
+    query = request.args.get('q', '')
+    category = request.args.get('category', 'frames')
+    
+    # Validate search query
+    validation = validate_search_query(query)
+    if not validation['valid']:
+        return jsonify({'error': validation['message']}), 400
+    
+    sanitized_query = validation['sanitized']
+    
+    # Get products based on category
+    if category == 'frames':
+        products = get_all_frames()
+        search_fields = ['product_name', 'brand', 'colour']
+    elif category == 'batteries':
+        products = get_all_batteries()
+        search_fields = ['name', 'voltage', 'ID']
+    elif category == 'kits':
+        products = get_all_kits()
+        search_fields = ['kit_name', 'motor_power', 'voltage']
+    else:
+        return jsonify({'error': 'Invalid category'}), 400
+    
+    # Apply search algorithm
+    results = search_products(products, sanitized_query, search_fields)
+    
+    return jsonify({
+        'query': sanitized_query,
+        'category': category,
+        'count': len(results),
+        'results': results
+    })
+
+
+@app.route('/api/filter', methods=['GET'])
+def filter_api():
+    """
+    Filter endpoint using price range algorithm
+    Query params: category, min_price, max_price, sort_by, order
+    """
+    category = request.args.get('category', 'frames')
+    min_price = request.args.get('min_price', type=float)
+    max_price = request.args.get('max_price', type=float)
+    sort_by = request.args.get('sort_by', 'price')
+    order = request.args.get('order', 'asc')
+    
+    # Get products
+    if category == 'frames':
+        products = get_all_frames()
+        price_field = 'product_price'
+    elif category == 'batteries':
+        products = get_all_batteries()
+        price_field = 'price'
+    elif category == 'kits':
+        products = get_all_kits()
+        price_field = 'price'
+    else:
+        return jsonify({'error': 'Invalid category'}), 400
+    
+    # Apply filter algorithm
+    filtered = filter_by_price_range(products, min_price, max_price, price_field)
+    
+    # Apply sort algorithm
+    reverse = order == 'desc'
+    sorted_products = sort_products(filtered, sort_by=sort_by, reverse=reverse, price_field=price_field)
+    
+    return jsonify({
+        'category': category,
+        'filters': {
+            'min_price': min_price,
+            'max_price': max_price,
+            'sort_by': sort_by,
+            'order': order
+        },
+        'count': len(sorted_products),
+        'results': sorted_products
+    })
+
+
+@app.route('/api/compatibility', methods=['POST'])
+def check_compatibility():
+    """
+    Compatibility checking endpoint
+    Uses voltage matching algorithm to validate battery-kit compatibility
+    """
+    data = request.json
+    battery_id = data.get('battery_id')
+    kit_id = data.get('kit_id')
+    
+    if not battery_id or not kit_id:
+        return jsonify({'error': 'Battery and kit IDs required'}), 400
+    
+    # Get battery and kit data
+    batteries = get_all_batteries()
+    kits = get_all_kits()
+    
+    battery = next((b for b in batteries if str(b.get('product_id')) == str(battery_id)), None)
+    kit = next((k for k in kits if str(k.get('product_id')) == str(kit_id)), None)
+    
+    if not battery or not kit:
+        return jsonify({'error': 'Battery or kit not found'}), 404
+    
+    # Run compatibility algorithm
+    result = check_battery_kit_compatibility(battery, kit)
+    
+    return jsonify({
+        'battery': {
+            'id': battery_id,
+            'name': battery.get('name'),
+            'voltage': battery.get('voltage')
+        },
+        'kit': {
+            'id': kit_id,
+            'name': kit.get('kit_name'),
+            'voltage': kit.get('voltage')
+        },
+        'compatibility': result
+    })
+
+
+@app.route('/api/recommend', methods=['POST'])
+def recommend_kits():
+    """
+    Recommendation endpoint
+    Uses voltage matching to suggest compatible kits for selected battery
+    """
+    data = request.json
+    battery_id = data.get('battery_id')
+    
+    if not battery_id:
+        return jsonify({'error': 'Battery ID required'}), 400
+    
+    batteries = get_all_batteries()
+    kits = get_all_kits()
+    
+    battery = next((b for b in batteries if str(b.get('product_id')) == str(battery_id)), None)
+    
+    if not battery:
+        return jsonify({'error': 'Battery not found'}), 404
+    
+    # Run recommendation algorithm
+    recommended = recommend_compatible_kits(battery, kits)
+    
+    return jsonify({
+        'battery': {
+            'id': battery_id,
+            'name': battery.get('name'),
+            'voltage': battery.get('voltage')
+        },
+        'recommended_kits': recommended,
+        'count': len(recommended)
+    })
+
+
+@app.route('/api/calculate-price', methods=['POST'])
+def calculate_price_api():
+    """
+    Price calculation endpoint with validation
+    """
+    data = request.json
+    
+    result = calculate_build_price(
+        frame_price=data.get('frame_price', '0'),
+        battery_price=data.get('battery_price', '0'),
+        kit_price=data.get('kit_price', '0'),
+        extras_prices=data.get('extras_prices', [])
+    )
+    
+    return jsonify(result)
 
 
 if __name__ == '__main__':
