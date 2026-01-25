@@ -1,27 +1,48 @@
 import os
-import pandas as pd
+import json
 from flask import Flask, render_template, request, redirect, session
+from database import get_db_connection
 
 app = Flask(__name__)
 app.secret_key = 'your-secret-key-change-this-in-production'  # Required for sessions
 
-# Load CSV-backed product data (CSV files live next to this file)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DF_FRAMES = pd.read_csv(os.path.join(BASE_DIR, 'frames.csv'))
-DF_BATTERIES = pd.read_csv(os.path.join(BASE_DIR, 'batteries.csv'))
-DF_KITS = pd.read_csv(os.path.join(BASE_DIR, 'kits.csv'))
-DF_BRAKES = pd.read_csv(os.path.join(BASE_DIR, 'brakes.csv'))
-DF_TORQUE_ARMS = pd.read_csv(os.path.join(BASE_DIR, '..', 'torquearms.csv'))
-DF_TIRES = pd.read_csv(os.path.join(BASE_DIR, 'tires.csv'))
-DF_SURRONTHROTTLE = pd.read_csv(os.path.join(BASE_DIR, 'surronthrottle.csv'))
-DF_SEATS = pd.read_csv(os.path.join(BASE_DIR, 'seats.csv'))
-DF_PEGS = pd.read_csv(os.path.join(BASE_DIR, 'pegs.csv'))
-DF_LIGHTS = pd.read_csv(os.path.join(BASE_DIR, 'lights.csv'))
-DF_BRAKEROTORS = pd.read_csv(os.path.join(BASE_DIR, 'brakerotors.csv'))
-DF_FORKS = pd.read_csv(os.path.join(BASE_DIR, 'forks.csv'))
-DF_GRIPS = pd.read_csv(os.path.join(BASE_DIR, 'grips.csv'))
-DF_BATTERYBAGS = pd.read_csv(os.path.join(BASE_DIR, 'batterybags.csv'))
-DF_FRONTPLATE = pd.read_csv(os.path.join(BASE_DIR, 'frontplate.csv'))
+
+# Helper functions for database queries
+def get_all_frames():
+    """Get all frames from database"""
+    conn = get_db_connection()
+    frames = conn.execute('SELECT * FROM frames').fetchall()
+    conn.close()
+    return [dict(row) for row in frames]
+
+def get_frame_by_id(frame_id):
+    """Get a specific frame by ID"""
+    conn = get_db_connection()
+    frame = conn.execute('SELECT * FROM frames WHERE id = ?', (frame_id,)).fetchone()
+    conn.close()
+    return dict(frame) if frame else None
+
+def get_all_batteries():
+    """Get all batteries from database"""
+    conn = get_db_connection()
+    batteries = conn.execute('SELECT * FROM batteries').fetchall()
+    conn.close()
+    return [dict(row) for row in batteries]
+
+def get_all_kits():
+    """Get all kits from database"""
+    conn = get_db_connection()
+    kits = conn.execute('SELECT * FROM kits').fetchall()
+    conn.close()
+    return [dict(row) for row in kits]
+
+def get_products_by_table(table_name):
+    """Generic function to get all products from any table"""
+    conn = get_db_connection()
+    products = conn.execute(f'SELECT * FROM {table_name}').fetchall()
+    conn.close()
+    return [dict(row) for row in products]
 
 # Product configuration for all optional extras
 PRODUCT_CONFIGS = {
