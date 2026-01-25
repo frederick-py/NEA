@@ -7,7 +7,7 @@
     @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap');
 
     body {
-      background: black;
+      background-color: rgb(40, 40, 40);
       margin: 0;
       display: flex;
       flex-direction: column;
@@ -36,11 +36,12 @@
     }
 
     .login-box {
-      background: rgb(24, 24, 24);
+      background: rgb(0, 0, 0);
       padding: 2rem;
       border-radius: 12px;
       width: 320px;
       color: white;
+      position:absolute;top: 200px;
     }
 
     .tabs {
@@ -53,7 +54,7 @@
       flex: 1;
       padding: 10px;
       background: #333;
-      color: white;
+      color:  rgb(255, 255, 255);
       border: none;
       cursor: pointer;
     }
@@ -64,12 +65,14 @@
 
     .login-box input[type="email"],
     .login-box input[type="password"] {
-      width: 100%;
+      width: 94%;
       padding: 10px;
-      margin: 8px 0;
+      margin: 8px auto ;
+      display: block;
       border: 1px solid #ccc;
       border-radius: 8px;
       outline: none;
+      
       font-size: 14px;
     }
 
@@ -97,10 +100,57 @@
     .hidden {
       display: none;
     }
+    .HomePage{
+      cursor: pointer;
+    }
+
+    .forgot-password-link {
+      text-align: center;
+      margin-top: 12px;
+      color: #ffaa00;
+      cursor: pointer;
+      font-size: 13px;
+      text-decoration: underline;
+      font-family: 'Bebas Neue', sans-serif;
+      letter-spacing: 0.5px;
+      user-select: none;
+      display: block;
+    }
+
+    .forgot-password-link:hover {
+      color: #ffc400;
+    }
+
+    .forgot-password-link:active {
+      color: #ff8800;
+    }
+
+    .message {
+      padding: 10px;
+      margin: 10px 0;
+      border-radius: 5px;
+      text-align: center;
+      font-size: 14px;
+    }
+
+    .message.success {
+      background-color: #4caf50;
+      color: white;
+    }
+
+    .message.error {
+      background-color: #f44336;
+      color: white;
+    }
+
+    .message.info {
+      background-color: #2196F3;
+      color: white;
+    }
   </style>
 </head>
 <body>
-  <h1>Volt Cycle ⚡︎</h1>
+   <h1 class="HomePage" onclick="window.location.href='index.html'"> Volt Cycle ⚡︎</h1>
   <div class="page-content">
     <div class="login-box">
       <div class="tabs">
@@ -120,7 +170,18 @@
         <input type="email" id="login-email" placeholder="Enter your email" required>
         <input type="password" id="login-password" placeholder="Enter your password" required>
         <button type="submit" class="submit-btn">Login</button>
+        <div class="forgot-password-link" id="forgotPasswordLink">Forgot Password?</div>
       </form>
+
+      <!-- Forgot Password Form -->
+      <form id="forgotPasswordForm" class="hidden">
+        <input type="email" id="reset-email" placeholder="Enter your email" required>
+        <button type="submit" class="submit-btn">Send Reset Email</button>
+        <div class="forgot-password-link" id="backToLoginLink">Back to Login</div>
+      </form>, sendPasswordResetEmail, sendEmailVerification
+
+      <!-- Message display area -->
+      <div id="messageArea"></div>
 
     </div>
   </div>
@@ -151,20 +212,56 @@
     const tabLogin = document.getElementById("tab-login");
     const registerForm = document.getElementById("registerForm");
     const loginForm = document.getElementById("loginForm");
+    const forgotPasswordForm = document.getElementById("forgotPasswordForm");
     const logoutBtn = document.getElementById("logoutBtn");
+    const messageArea = document.getElementById("messageArea");
+
+    // Show message function
+    function showMessage(message, type = 'info') {
+      messageArea.innerHTML = `<div class="message ${type}">${message}</div>`;
+      setTimeout(() => {
+        messageArea.innerHTML = '';
+      }, 5000);
+    }
 
     tabRegister.addEventListener("click", () => {
       tabRegister.classList.add("active");
-      tabLogin.classList.remove("active");
-      registerForm.classList.remove("hidden");
-      loginForm.classList.add("hidden");
+      forgotPasswordForm.classList.add("hidden");
+      messageArea.innerHTML = '';
     });
 
-    tabLogin.addEventListener("click", () => {
-      tabLogin.classList.add("active");
-      tabRegister.classList.remove("active");
-      loginForm.classList.remove("hidden");
-      registerForm.classList.add("hidden");
+    // Forgot password link
+    document.getElementById("forgotPasswordLink").addEventListener("click", () => {
+      loginForm.classList.add("hidden");
+      forgotPasswordForm.classList.remove("hidden");
+      messageArea.innerHTML = '';
+    });
+
+    // Back to login link
+    document.getElementById("backToLoginLink").addEventListener("click", () => {
+    registerForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("reg-email").value;
+      const password = document.getElementById("reg-password").value;
+
+       try {
+            const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+            const user = userCredential.user;
+            
+            // Send email verification
+            await sendEmailVerification(user);
+            showMessage("✅ Successfully registered! Please check your email to verify your account.", "success");
+            
+            // Clear form
+            document.getElementById("reg-email").value = '';
+            document.getElementById("reg-password").value = '';
+            
+            // Switch to login tab after 3 seconds
+            setTimeout(() => {
+              tabLogin.click();
+            }, 3000);
+          } catch (error) {
+            showMessage("⚠️ Error: " + error.message, "error"
     });
 
     // Register
@@ -182,12 +279,40 @@
           } catch (error) {
             alert("⚠️ Error: " + error.message);
           }
+        })const user = userCredential.user;
+          
+          // Check if email is verified
+          if (!user.emailVerified) {
+            showMessage("⚠️ Please verify your email before logging in. Check your inbox for the verification link.", "info");
+            signOut(auth); // Sign out unverified user
+            return;
+          }
+          
+          // ✅ Redirect to index.html
+          window.location.href = "index.html";
+        })
+        .catch((error) => {
+          showMessage("⚠️ Error: " + error.message, "error");
         });
+    });
 
-    // Login
-    loginForm.addEventListener("submit", async (e) => {
+    // Forgot Password
+    forgotPasswordForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const email = document.getElementById("login-email").value;
+      const email = document.getElementById("reset-email").value;
+
+      try {
+        await sendPasswordResetEmail(auth, email);
+        showMessage("✅ Password reset email sent! Check your inbox.", "success");
+        document.getElementById("reset-email").value = '';
+        
+        // Go back to login after 3 seconds
+        setTimeout(() => {
+          document.getElementById("backToLoginLink").click();
+        }, 3000);
+      } catch (error) {
+        showMessage("⚠️ Error: " + error.message, "error");
+      } email = document.getElementById("login-email").value;
       const password = document.getElementById("login-password").value;
 
       signInWithEmailAndPassword(auth, email, password)

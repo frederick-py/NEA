@@ -13,7 +13,7 @@ h1 {
   font-weight: 100;
 
   display: block; /* stays full width, so text-align works */
-
+   
   background: linear-gradient(90deg, #ff0084 0%, #ffdd00 50%, #ff0084 100%);
   background-clip: text;
   -webkit-background-clip: text;
@@ -29,6 +29,7 @@ p{
   letter-spacing:0.5px;
   margin: auto;
   width: 85%;
+  text-align: center;
 
 }
 
@@ -48,21 +49,17 @@ h2,h3,h4,h5,h6{font-size: 25px;
   transition: all 0.2s ease;
 }
 
-h6{
-   position:absolute;left: 1340px;
-  
-}
-
 
 body{
-  background-color: rgb(0, 0, 0)
+  background-color: rgb(40, 40, 40);
+  min-height: 100vh;
 }
 
 .line-h0{
   margin-top: -7px;
   border:none;
   height:1px;
-  background-color: #bcbcbc;
+  background-color: #404040;
 }
 
 .flex-container{
@@ -72,7 +69,7 @@ body{
    font-family:'Bebas Neue', sans-serif;
   display:flex;
   align-items: center;
-  padding-left: 40px;
+  justify-content: center;
   gap: 60px;
 }
 
@@ -84,14 +81,143 @@ body{
 {
   cursor: pointer;
 }
+.HomePage{
+  cursor:pointer;
+}
 
+/* Frame showcase container */
+.showcase-container {
+  max-width: 900px;
+  margin: 40px auto;
+  padding: 30px;
+  border: 2px solid #ffbb00;
+  border-radius: 12px;
+  background-color: rgb(30, 30, 30);
+}
+
+.showcase-title {
+  font-size: 40px;
+  font-family: 'Bebas Neue', sans-serif;
+  color: #ffdd00;
+  text-align: center;
+  margin-bottom: 30px;
+  letter-spacing: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  display: block;
+}
+
+.showcase-frames {
+  display: flex;
+  gap: 30px;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.showcase-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  width: 220px;
+}
+
+.showcase-item .tooltip-wrapper {
+  width: 220px;
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.showcase-item img {
+  max-width: 220px;
+  max-height: 220px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  cursor: pointer;
+  transition: transform 0.3s ease;
+}
+
+.showcase-item img:hover {
+  transform: scale(1.05);
+}
+
+/* Tooltip styling */
+.tooltip-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+.tooltip {
+  position: absolute;
+  bottom: 110%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(135deg, #2a2a2a 0%, #1a1a1a 100%);
+  color: white;
+  padding: 15px 20px;
+  border-radius: 10px;
+  border: 2px solid #ffbb00;
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.3s ease;
+  white-space: nowrap;
+  z-index: 1000;
+  box-shadow: 0 8px 20px rgba(255, 187, 0, 0.3);
+  pointer-events: none;
+}
+
+.tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 8px solid transparent;
+  border-top-color: #ffbb00;
+}
+
+.tooltip-wrapper:hover .tooltip {
+  opacity: 1;
+  visibility: visible;
+  bottom: 120%;
+}
+
+.tooltip-title {
+  font-size: 18px;
+  font-weight: bold;
+  color: #ffdd00;
+  margin-bottom: 8px;
+  font-family: 'Bebas Neue', sans-serif;
+  letter-spacing: 1px;
+}
+
+.tooltip-detail {
+  font-size: 14px;
+  color: #ffffff;
+  margin: 4px 0;
+  font-family: 'Bebas Neue', sans-serif;
+}
+
+.tooltip-price {
+  font-size: 16px;
+  color: #ff0084;
+  font-weight: bold;
+  margin-top: 8px;
+  font-family: 'Bebas Neue', sans-serif;
+}
 
 </style>
 </head>
 
 <body>
 
-  <h1> Volt Cycle ⚡︎</h1>
+   <h1 class="HomePage" onclick="window.location.href='index.html'"> Volt Cycle ⚡︎</h1>
 
 <div class="flex-container">
 
@@ -105,6 +231,27 @@ body{
 <hr class="Line-h0">
 <p>Welcome to Volt Cycle, your ultimate E‑Bike part picker. Choose your parts and watch them come together with interactive 2D visualisations, and design your perfect ride!</p>
 
+<!-- Frame Showcase -->
+{% if showcase_frames %}
+<div class="showcase-container">
+  <p class="showcase-title">Featured Builds</p>
+  <div class="showcase-frames">
+    {% for frame in showcase_frames %}
+    <div class="showcase-item">
+      <div class="tooltip-wrapper">
+        <img src="{{ url_for('static', filename=frame.image) }}" alt="{{ frame.product_name }}">
+        <div class="tooltip">
+          <div class="tooltip-title">{{ frame.product_name }}</div>
+          <div class="tooltip-detail">Brand: {{ frame.brand }}</div>
+          <div class="tooltip-detail">Colour: {{ frame.colour }}</div>
+          <div class="tooltip-price">{{ frame.price }}</div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";

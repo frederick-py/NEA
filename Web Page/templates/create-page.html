@@ -1,0 +1,382 @@
+<html>
+
+<head>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@200..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
+h1{font-size: 70px;
+  padding-top:10px;
+   text-align:center;
+   
+   font-family: 'Bebas Neue', sans-serif;
+   font-weight: 100;
+   
+  background: linear-gradient(90deg, #ff0084 0%, #ffdd00 50% ,#ff0084 100% );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+
+ 
+}
+
+
+h2,h3,h4{font-size: 25px;
+  font-weight: 300;
+  font-family:'Bebas Neue', sans-serif;
+  -webkit-text-fill-color: white;
+  text-align:center;
+}
+
+
+
+
+body{
+  background-color: rgb(40, 40, 40);
+  min-height: 100vh;
+}
+
+.line-h0{
+  margin-top: -7px;
+  border:none;
+  height:1px;
+  background-color: #bcbcbc;
+}
+
+.HomePage{
+  cursor:pointer
+}
+
+.frames-container {
+  max-width: 900px;
+  margin: 20px auto;
+  padding: 30px;
+  border: 2px solid #ffbb00;
+  border-radius: 12px;
+  background-color: rgb(40, 40, 40);
+}
+
+.frame-row {
+  margin-bottom: 40px;
+}
+
+.frame-row:last-child {
+  margin-bottom: 0;
+}
+
+.row-title {
+  font-size: 30px;
+  font-family: 'Bebas Neue', sans-serif;
+  color: #ffdd00;
+  text-align: center;
+  margin-bottom: 20px;
+  letter-spacing: 2px;
+}
+
+.image-button{
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.frame-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+  width: 200px;
+}
+
+.image-wrapper {
+  width: 200px;
+  height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 15px;
+}
+
+.frame-item img {
+  width: 180px;
+  height: 180px;
+  object-fit: contain;
+  display: block;
+}
+
+.image-button img{
+  width: 100%;
+  max-width: 180px;
+  height:auto;
+  object-fit: contain;
+}
+ .frame1,.frame2,.frame3,.frame4,.frame5,.frame6,.frame7,.frame8,.frame9{
+  background:  linear-gradient(90deg, #ff9500 0%, #ffdd00 50% ,#ff9500 100% );
+  font-family:'Bebas Neue', sans-serif;
+  /*rounded border*/
+  padding:10px 20px;
+  border: none;
+  border-radius:5px;
+  cursor:pointer;  
+  font-size:20px;
+  position: relative;
+ }
+
+ /* Tooltip styling */
+ .tooltip-wrapper {
+   position: relative;
+   display: inline-block;
+ }
+
+ .tooltip {
+   position: absolute;
+   bottom: 110%;
+   left: 50%;
+   transform: translateX(-50%);
+   background: linear-gradient(135deg, #2a2a2a 0%, #1a1a1a 100%);
+   color: white;
+   padding: 15px 20px;
+   border-radius: 10px;
+   border: 2px solid #ffbb00;
+   opacity: 0;
+   visibility: hidden;
+   transition: all 0.3s ease;
+   white-space: nowrap;
+   z-index: 1000;
+   box-shadow: 0 8px 20px rgba(255, 187, 0, 0.3);
+   pointer-events: none;
+ }
+
+ .tooltip::after {
+   content: '';
+   position: absolute;
+   top: 100%;
+   left: 50%;
+   transform: translateX(-50%);
+   border: 8px solid transparent;
+   border-top-color: #ffbb00;
+ }
+
+ .tooltip-wrapper:hover .tooltip {
+   opacity: 1;
+   visibility: visible;
+   bottom: 120%;
+ }
+
+ .tooltip-title {
+   font-size: 18px;
+   font-weight: bold;
+   color: #ffdd00;
+   margin-bottom: 8px;
+   font-family: 'Bebas Neue', sans-serif;
+   letter-spacing: 1px;
+ }
+
+ .tooltip-detail {
+   font-size: 14px;
+   color: #ffffff;
+   margin: 4px 0;
+   font-family: 'Bebas Neue', sans-serif;
+ }
+
+ .tooltip-price {
+   font-size: 16px;
+   color: #ff0084;
+   font-weight: bold;
+   margin-top: 8px;
+   font-family: 'Bebas Neue', sans-serif;
+ }
+
+</style>
+</head>
+
+<body>
+   
+  <h1 class="HomePage" onclick="window.location.href='index.html'"> Volt Cycle ⚡︎</h1>
+   
+  <div class="frames-container">
+    <form action="{{ url_for('submitFrame') }}" method="POST"> 
+      <!-- Row 1: Gen 4 -->
+      <div class="frame-row">
+        <h2 class="row-title">Gen 4</h2>
+        <div class="image-button">
+          <div class="frame-item">
+            <div class="image-wrapper">
+              <img src="{{ url_for('static', filename='ProductImages/Frame1.png') }}" alt="Frame1">
+            </div>
+            <div class="tooltip-wrapper">
+              <button class="frame1" type="submit" name="option" value="frame1">Select Build</button>
+              {% if frames and frames|length > 0 %}
+              <div class="tooltip">
+                <div class="tooltip-title">{{ frames[0].product_name }}</div>
+                <div class="tooltip-detail">Brand: {{ frames[0].brand }}</div>
+                <div class="tooltip-detail">Colour: {{ frames[0].colour }}</div>
+                <div class="tooltip-price">{{ frames[0].price }}</div>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          
+          <div class="frame-item">
+            <div class="image-wrapper">
+              <img src="{{ url_for('static', filename='ProductImages/Frame2.png') }}" alt="Frame2">
+            </div>
+            <div class="tooltip-wrapper">
+              <button class="frame2" type="submit" name="option" value="frame2">Select Build</button>
+              {% if frames and frames|length > 1 %}
+              <div class="tooltip">
+                <div class="tooltip-title">{{ frames[1].product_name }}</div>
+                <div class="tooltip-detail">Brand: {{ frames[1].brand }}</div>
+                <div class="tooltip-detail">Colour: {{ frames[1].colour }}</div>
+                <div class="tooltip-price">{{ frames[1].price }}</div>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          
+          <div class="frame-item">
+            <div class="image-wrapper">
+              <img src="{{ url_for('static', filename='ProductImages/Frame3.png') }}" alt="Frame3">
+            </div>
+            <div class="tooltip-wrapper">
+              <button class="frame3" type="submit" name="option" value="frame3">Select Build</button>
+              {% if frames and frames|length > 2 %}
+              <div class="tooltip">
+                <div class="tooltip-title">{{ frames[2].product_name }}</div>
+                <div class="tooltip-detail">Brand: {{ frames[2].brand }}</div>
+                <div class="tooltip-detail">Colour: {{ frames[2].colour }}</div>
+                <div class="tooltip-price">{{ frames[2].price }}</div>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Row 2: Gen 5 -->
+      <div class="frame-row">
+        <h2 class="row-title">Gen 5</h2>
+        <div class="image-button">
+          <div class="frame-item">
+            <div class="image-wrapper">
+              <img src="{{ url_for('static', filename='ProductImages/Frame4.png') }}" alt="Frame4">
+            </div>
+            <div class="tooltip-wrapper">
+              <button class="frame4" type="submit" name="option" value="frame4">Select Build</button>
+              {% if frames and frames|length > 3 %}
+              <div class="tooltip">
+                <div class="tooltip-title">{{ frames[3].product_name }}</div>
+                <div class="tooltip-detail">Brand: {{ frames[3].brand }}</div>
+                <div class="tooltip-detail">Colour: {{ frames[3].colour }}</div>
+                <div class="tooltip-price">{{ frames[3].price }}</div>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          
+          <div class="frame-item">
+            <div class="image-wrapper">
+              <img src="{{ url_for('static', filename='ProductImages/Frame5.png') }}" alt="Frame5">
+            </div>
+            <div class="tooltip-wrapper">
+              <button class="frame5" type="submit" name="option" value="frame5">Select Build</button>
+              {% if frames and frames|length > 4 %}
+              <div class="tooltip">
+                <div class="tooltip-title">{{ frames[4].product_name }}</div>
+                <div class="tooltip-detail">Brand: {{ frames[4].brand }}</div>
+                <div class="tooltip-detail">Colour: {{ frames[4].colour }}</div>
+                <div class="tooltip-price">{{ frames[4].price }}</div>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          
+          <div class="frame-item">
+            <div class="image-wrapper">
+              <img src="{{ url_for('static', filename='ProductImages/Frame6.png') }}" alt="Frame6">
+            </div>
+            <div class="tooltip-wrapper">
+              <button class="frame6" type="submit" name="option" value="frame6">Select Build</button>
+              {% if frames and frames|length > 5 %}
+              <div class="tooltip">
+                <div class="tooltip-title">{{ frames[5].product_name }}</div>
+                <div class="tooltip-detail">Brand: {{ frames[5].brand }}</div>
+                <div class="tooltip-detail">Colour: {{ frames[5].colour }}</div>
+                <div class="tooltip-price">{{ frames[5].price }}</div>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Row 3: Gen 6 -->
+      <div class="frame-row">
+        <h2 class="row-title">Gen 6</h2>
+        <div class="image-button">
+          <div class="frame-item">
+            <div class="image-wrapper">
+              <img src="{{ url_for('static', filename='ProductImages/Frame7.png') }}" alt="Frame7">
+            </div>
+            <div class="tooltip-wrapper">
+              <button class="frame7" type="submit" name="option" value="frame7">Select Build</button>
+              {% if frames and frames|length > 6 %}
+              <div class="tooltip">
+                <div class="tooltip-title">{{ frames[6].product_name }}</div>
+                <div class="tooltip-detail">Brand: {{ frames[6].brand }}</div>
+                <div class="tooltip-detail">Colour: {{ frames[6].colour }}</div>
+                <div class="tooltip-price">{{ frames[6].price }}</div>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          
+          <div class="frame-item">
+            <div class="image-wrapper">
+              <img src="{{ url_for('static', filename='ProductImages/Frame8.png') }}" alt="Frame8">
+            </div>
+            <div class="tooltip-wrapper">
+              <button class="frame8" type="submit" name="option" value="frame8">Select Build</button>
+              {% if frames and frames|length > 7 %}
+              <div class="tooltip">
+                <div class="tooltip-title">{{ frames[7].product_name }}</div>
+                <div class="tooltip-detail">Brand: {{ frames[7].brand }}</div>
+                <div class="tooltip-detail">Colour: {{ frames[7].colour }}</div>
+                <div class="tooltip-price">{{ frames[7].price }}</div>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+          
+          <div class="frame-item">
+            <div class="image-wrapper">
+              <img src="{{ url_for('static', filename='ProductImages/Frame9.png') }}" alt="Frame9">
+            </div>
+            <div class="tooltip-wrapper">
+              <button class="frame9" type="submit" name="option" value="frame9">Select Build</button>
+              {% if frames and frames|length > 8 %}
+              <div class="tooltip">
+                <div class="tooltip-title">{{ frames[8].product_name }}</div>
+                <div class="tooltip-detail">Brand: {{ frames[8].brand }}</div>
+                <div class="tooltip-detail">Colour: {{ frames[8].colour }}</div>
+                <div class="tooltip-price">{{ frames[8].price }}</div>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+
+      
+
+  </div>
+ 
+
+
+
+  
+
+</body>
+</html>

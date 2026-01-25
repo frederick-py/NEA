@@ -1,0 +1,289 @@
+<html>
+<head>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@200..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
+
+h1 {
+  font-size: 70px;
+  padding-top: 10px;
+  text-align: center;
+  font-family: 'Bebas Neue', sans-serif;
+  font-weight: 100;
+  background: linear-gradient(90deg, #ff0084 0%, #ffdd00 50%, #ff0084 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+h2, h3, h4 {
+  font-size: 25px;
+  font-weight: 300;
+  font-family: 'Bebas Neue', sans-serif;
+  color: white;
+  text-align: center;
+}
+
+p {
+  font-size: 20px;
+  font-weight: 300;
+  font-family: 'Bebas Neue', sans-serif;
+  color: rgb(161, 161, 161);
+  text-align: center;
+}
+
+body {
+  background-color: rgb(40, 40, 40);
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+}
+
+.HomePage {
+  cursor: pointer;
+}
+
+.line-h0 {
+  margin-top: -7px;
+  border: none;
+  height: 1px;
+  background-color: #ffb300;
+}
+
+.product-link {
+  display: inline-block;
+  background: linear-gradient(90deg, #ff0084 0%, #ffdd00 100%);
+  color: white;
+  padding: 8px 15px;
+  text-decoration: none;
+  border-radius: 5px;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 16px;
+  margin-right: 10px;
+  transition: transform 0.2s;
+}
+
+.product-link:hover {
+  transform: scale(1.05);
+}
+
+.checkout-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.build-section {
+  background-color: #2a2a2a;
+  border-radius: 10px;
+  padding: 30px;
+  margin-bottom: 30px;
+  border: 2px solid #ff0084;
+}
+
+.item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px;
+  background-color: #1a1a1a;
+  border-radius: 8px;
+  margin-bottom: 10px;
+  border-left: 4px solid #ffdd00;
+}
+
+.item-details {
+  flex: 1;
+  text-align: left;
+}
+
+.item-details h3 {
+  text-align: left;
+  margin: 0;
+  color: white;
+  font-size: 22px;
+}
+
+.item-details p {
+  text-align: left;
+  margin: 5px 0;
+  font-size: 16px;
+}
+
+.item-price {
+  color: #ff0084;
+  font-weight: bold;
+  font-size: 24px;
+  margin-right: 20px;
+  font-family: 'Bebas Neue', sans-serif;
+}
+
+.total-section {
+  background-color: #1a1a1a;
+  border-radius: 10px;
+  padding: 40px;
+  border: 3px solid #ffdd00;
+  text-align: center;
+}
+
+.total-price {
+  font-size: 60px;
+  color: #ff0084;
+  font-weight: bold;
+  margin: 20px 0;
+  font-family: 'Bebas Neue', sans-serif;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  margin-top: 30px;
+}
+
+.btn {
+  padding: 15px 40px;
+  border: none;
+  border-radius: 5px;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 24px;
+  cursor: pointer;
+  transition: transform 0.2s;
+  text-decoration: none;
+  display: inline-block;
+  width: 350px;
+  height: 60px;
+  line-height: 30px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.btn:hover {
+  transform: scale(1.05);
+}
+
+.btn-back {
+  background-color: #666;
+  color: white;
+}
+
+.btn-complete {
+  background: linear-gradient(90deg, #00ff84 0%, #00ddff 100%);
+  color: white;
+}
+</style>
+</head>
+
+<body>
+  <h1 class="HomePage" onclick="window.location.href='/'" style="cursor: pointer;">Volt Cycle ⚡︎</h1>
+  <hr class="line-h0">
+  
+  <div class="checkout-container">
+    
+    <div style="text-align: center; margin-bottom: 40px;">
+      <h2 style="color: #ffdd00;">PURCHASE YOUR COMPONENTS</h2>
+      <p>Click the links below to purchase each component from the supplier</p>
+    </div>
+
+    {% for item in cart_items %}
+      <div class="build-section">
+        {% if item.get('build_name') and item.get('build_name') != 'Unnamed Build' %}
+        <h2 style="text-align: left; color: #ffdd00; font-size: 35px;">{{ item.get('build_name') }}</h2>
+        {% else %}
+        <h2 style="text-align: left; color: #ffdd00; font-size: 35px;">BUILD #{{ loop.index }}</h2>
+        {% endif %}
+        
+        <!-- Frame -->
+        <div class="item-row">
+          <div class="item-details">
+            <h3>🚲 FRAME</h3>
+            <p>{{ item.frame.name }}</p>
+            <p style="color: #aaa; font-size: 14px;">Brand: {{ item.frame.brand }}</p>
+            <p style="color: #aaa; font-size: 14px;">Colour: {{ item.frame.colour }}</p>
+          </div>
+          <div class="item-price" style="font-weight: bold;">£{{ "%.2f"|format(item.frame.price|replace('£', '')|replace('$','')|replace(',', '')|float) }}</div>
+          <div>
+            {% if item.frame.link %}
+              <a href="{{ item.frame.link }}" target="_blank" class="product-link">🔗 BUY FRAME</a>
+            {% else %}
+              <span style="color: #666; font-family: 'Bebas Neue', sans-serif;">Link unavailable</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Battery -->
+        {% if item.battery.name %}
+        <div class="item-row">
+          <div class="item-details">
+            <h3>🔋 BATTERY</h3>
+            <p>{{ item.battery.name }}</p>
+          </div>
+          <div class="item-price" style="font-weight: bold;">£{{ "%.2f"|format(item.battery.price|float) }}</div>
+          <div>
+            {% if item.battery.link %}
+              <a href="{{ item.battery.link }}" target="_blank" class="product-link">🔗 BUY BATTERY</a>
+            {% else %}
+              <span style="color: #666; font-family: 'Bebas Neue', sans-serif;">Link unavailable</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
+
+        <!-- Kit -->
+        {% if item.kit.name %}
+        <div class="item-row">
+          <div class="item-details">
+            <h3>⚙️ KIT</h3>
+            <p>{{ item.kit.name }}</p>
+          </div>
+          <div class="item-price" style="font-weight: bold;">{% if item.kit.price.startswith('£') %}£{{ "%.2f"|format(item.kit.price|replace('£', '')|replace(',', '')|float) }}{% else %}£{{ "%.2f"|format(item.kit.price|float) }}{% endif %}</div>
+          <div>
+            {% if item.kit.link %}
+              <a href="{{ item.kit.link }}" target="_blank" class="product-link">🔗 BUY KIT</a>
+            {% else %}
+              <span style="color: #666; font-family: 'Bebas Neue', sans-serif;">Link unavailable</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
+
+        <!-- Extras -->
+        {% if item.extras %}
+        {% for extra_name, extra_data in item.extras.items() %}
+        <div class="item-row">
+          <div class="item-details">
+            <h3>➥ {{ extra_name|replace('_', ' ')|upper }}</h3>
+            <p>{{ extra_data.name }}</p>
+          </div>
+          <div class="item-price" style="font-weight: bold;">{% if extra_data.price is string and '£' in extra_data.price %}£{{ "%.2f"|format(extra_data.price|replace('£', '')|replace(',', '')|replace(' ', '')|float) }}{% else %}£{{ "%.2f"|format(extra_data.price|float) }}{% endif %}</div>
+          <div>
+            {% if extra_data.link %}
+              <a href="{{ extra_data.link }}" target="_blank" class="product-link">🔗 BUY {{ extra_name|replace('_', ' ')|upper }}</a>
+            {% else %}
+              <span style="color: #666; font-family: 'Bebas Neue', sans-serif;">Link unavailable</span>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+
+      </div>
+    {% endfor %}
+
+    <!-- Total Section -->
+    <div class="total-section">
+      <h2 style="color: white;">TOTAL PRICE</h2>
+      <div class="total-price">£{{ "%.2f"|format(total_price) }}</div>
+      <p style="font-size: 18px;">This is the combined cost of all components across all builds</p>
+      
+      <div class="action-buttons">
+        <a href="/shopping-cart.html" class="btn btn-back">← BACK TO CART</a>
+        <form action="{{ url_for('completeCheckout') }}" method="POST" style="display: inline;">
+          <button type="submit" class="btn btn-complete">COMPLETE ORDER ✓</button>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+</body>
+</html>

@@ -1,0 +1,116 @@
+[
+  {
+    "build_name": "fid",
+    "timestamp": "2026-01-19T10:28:06.056733",
+    "frame": {
+      "name": "Nucleus 2026 Mountain Bike",
+      "brand": "Vitus",
+      "price": "\u00a3649.00",
+      "image": "ProductImages/Frame1XX.png"
+    },
+    "battery": {
+      "name": "48V 24AH BMS40A LG4800",
+      "price": "310.0"
+    },
+    "kit": {
+      "name": "29' MTX 52V 2KW 40A UKC1",
+      "price": "\u00a3163.80"
+    },
+    "extras": {}
+  },
+  {
+    "build_name": "tttttt",
+    "timestamp": "2026-01-25T00:06:39.859881",
+    "frame": {
+      "name": "Marlin 6 2024 Mountain Bike",
+      "brand": "Trek",
+      "price": "\u00a3679.00",
+      "image": "ProductImages/Frame3XX.png"
+    },
+    "battery": {
+      "name": "48V 24AH BMS40A LG4800",
+      "price": "310.0"
+    },
+    "kit": {
+      "name": "29' MTX 52V 2KW 40A UKC1",
+      "price": "\u00a3163.80"
+    },
+    "extras": {}
+  },
+  {
+    "build_name": "BB",
+    "timestamp": "2026-01-25T00:46:11.304635",
+    "frame": {
+      "name": "Marlin 6 2024 Mountain Bike",
+      "brand": "Trek",
+      "price": "\u00a3679.00",
+      "image": "ProductImages/Frame2XX.png"
+    },
+    "battery": {
+      "name": "48V 24AH BMS40A LG4800",
+      "price": "310.0"
+    },
+    "kit": {
+      "name": "29' MTX 52V 2KW 40A UKC1",
+      "price": "\u00a3163.80"
+    },
+    "extras": {}
+  },
+  {
+    "build_name": "RED",
+    "timestamp": "2026-01-25T00:55:14.306496",
+    "frame": {
+      "name": "Aim SLX 2025 Mountain Bike",
+      "brand": "Cube",
+      "price": "\u00a3559.00",
+      "image": "ProductImages/Frame6XX.png"
+    },
+    "battery": {
+      "name": "48V 24AH BMS40A LG4800",
+      "price": "310.0"
+    },
+    "kit": {
+      "name": "29' MTX 52V 2KW 40A UKC1",
+      "price": "\u00a3163.80"
+    },
+    "extras": {}
+  },
+  {
+    "build_name": "AMA",
+    "timestamp": "2026-01-25T01:01:37.305091",
+    "frame": {
+      "name": "Reaction SLX 2025 Mountain Bike",
+      "brand": "Cube",
+      "price": "\u00a3959.00",
+      "image": "ProductImages/Frame4XX.png"
+    },
+    "battery": {
+      "name": "48V 24AH BMS40A LG4800",
+      "price": "310.0"
+    },
+    "kit": {
+      "name": "29' MTX 52V 2KW 40A UKC1",
+      "price": "\u00a3163.80"
+    },
+    "extras": {}
+  },
+  {
+    "build_name": "MIOAMI",
+    "timestamp": "2026-01-25T01:11:47.747366",
+    "frame": {
+      "name": "Reaction Pro 2025 Mountain Bike",
+      "brand": "Cube",
+      "price": "\u00a3799.00",
+      "image": "ProductImages/Frame5XX.png"
+    },
+    "battery": {
+      "name": "48V 24AH BMS40A LG4800",
+      "price": "310.0"
+    },
+    "kit": {
+      "name": "29' MTX 52V 2KW 40A UKC1",
+      "price": "\u00a3163.80"
+    },
+    "extras": {}
+  }
+]

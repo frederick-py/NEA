@@ -1,0 +1,335 @@
+<html>
+
+<head>
+
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@200..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
+h1{font-size: 70px;
+  padding-top:10px;
+   text-align:center;
+   
+   font-family: 'Bebas Neue', sans-serif;
+   font-weight: 100;
+   
+  background: linear-gradient(90deg, #ff0084 0%, #ffdd00 50% ,#ff0084 100% );
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+
+ 
+}
+
+
+h2,h3,h4,p{font-size: 25px;
+  font-weight: 300;
+  font-family:'Bebas Neue', sans-serif;
+  -webkit-text-fill-color: white;
+  text-align:center;
+}
+p{font-size: 25px;
+  font-weight: 300;
+  font-family:'Bebas Neue', sans-serif;
+  -webkit-text-fill-color: rgb(161, 161, 161);
+  text-align:center;
+}
+
+
+
+body{
+  background-color: rgb(40, 40, 40);
+  min-height: 100vh;
+}
+
+.line-h0{
+  margin-top: -7px;
+  border:none;
+  height:1px;
+  background-color: #ffb300;
+}
+
+.HomePage{
+  cursor:pointer
+}
+
+/* Custom Modal Styles */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(5px);
+  z-index: 10000;
+  justify-content: center;
+  align-items: center;
+}
+
+.modal-content {
+  background: linear-gradient(135deg, #2a2a2a 0%, #1a1a1a 100%);
+  padding: 40px;
+  border-radius: 15px;
+  border: 3px solid #ff0084;
+  box-shadow: 0 0 40px rgba(255, 0, 132, 0.5);
+  text-align: center;
+  max-width: 500px;
+  animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateY(-50px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.modal-title {
+  font-size: 32px;
+  color: #ffdd00;
+  margin-bottom: 20px;
+  font-family: 'Bebas Neue', sans-serif;
+}
+
+.modal-message {
+  font-size: 20px;
+  color: white;
+  margin-bottom: 30px;
+  font-family: 'Bebas Neue', sans-serif;
+}
+
+.modal-buttons {
+  display: flex;
+  gap: 15px;
+  justify-content: center;
+}
+
+.modal-btn {
+  padding: 12px 30px;
+  border: none;
+  border-radius: 5px;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 20px;
+  cursor: pointer;
+  transition: transform 0.2s;
+}
+
+.modal-btn:hover {
+  transform: scale(1.05);
+}
+
+.modal-btn-cancel {
+  background-color: #666;
+  color: white;
+}
+
+.modal-btn-confirm {
+  background: linear-gradient(90deg, #ff0084 0%, #ff4444 100%);
+  color: white;
+}
+
+
+</style>
+</head>
+
+<body>
+  <h1 class="HomePage" onclick="window.location.href='/'"> Volt Cycle ⚡︎</h1>
+  <hr class="line-h0">
+  <h2 style="margin-top: 20px;">🛒 SHOPPING CART</h2>
+  
+  {% if success_message %}
+    <div style="background-color: #4CAF50; color: white; padding: 15px; text-align: center; margin: 20px; font-family: 'Bebas Neue', sans-serif; font-size: 24px;">
+      {{ success_message }}
+    </div>
+  {% endif %}
+  
+  {% if cart_items and cart_items|length > 0 %}
+    <div style="max-width: 1200px; margin: 0 auto; padding: 20px;">
+      
+      {% for item in cart_items %}
+        <div style="background-color: #2a2a2a; border-radius: 10px; padding: 20px; margin-bottom: 20px; border: 2px solid #ff0084;">
+          <div style="display: flex; justify-content: space-between; align-items: start;">
+            
+            <!-- Build Image -->
+            <div style="flex: 0 0 300px;">
+              {% if item.frame.image %}
+                <img src="{{ url_for('static', filename=item.frame.image) }}" alt="Build" style="width: 100%; border-radius: 8px;">
+              {% endif %}
+            </div>
+            
+            <!-- Build Details -->
+            <div style="flex: 1; padding: 0 30px; color: white;">
+              {% if item.get('build_name') and item.get('build_name') != 'Unnamed Build' %}
+              <h2 style="text-align: left; margin-bottom: 5px; color: #ffdd00; font-size: 32px;">{{ item.get('build_name') }}</h2>
+              
+              {% else %}
+              <h2 style="text-align: left; margin-bottom: 20px;">BUILD #{{ loop.index }}</h2>
+              {% endif %}
+              
+              <!-- Frame -->
+              <div style="margin-bottom: 15px;">
+                <h3 style="text-align: left; color: #ffdd00;">🚲 FRAME</h3>
+                <p style="margin: 5px 0;">{{ item.frame.name }}</p>
+                <p style="margin: 5px 0; color: #aaa;">Brand: {{ item.frame.brand }}</p>
+                <p style="margin: 5px 0; color: #aaa;">Colour: {{ item.frame.colour }}</p>
+                <p style="margin: 5px 0; color: #ff0084; font-weight: bold; font-family: 'Bebas Neue', sans-serif;">£{{ "%.2f"|format(item.frame.price|replace('£', '')|replace('$','')|replace(',', '')|float) }}</p>
+              </div>
+              
+              <!-- Battery -->
+              {% if item.battery.name %}
+              <div style="margin-bottom: 15px;">
+                <h3 style="text-align: left; color: #ffdd00;">🔋 BATTERY</h3>
+                <p style="margin: 5px 0;">{{ item.battery.name }}</p>
+                <p style="margin: 5px 0; color: #ff0084; font-weight: bold; font-family: 'Bebas Neue', sans-serif;">£{{ item.battery.price }}</p>
+              </div>
+              {% endif %}
+              
+              <!-- Kit -->
+              {% if item.kit.name %}
+              <div style="margin-bottom: 15px;">
+                <h3 style="text-align: left; color: #ffdd00;">⚙️ KIT</h3>
+                <p style="margin: 5px 0;">{{ item.kit.name }}</p>
+                <p style="margin: 5px 0; color: #ff0084; font-weight: bold; font-family: 'Bebas Neue', sans-serif;">{{ item.kit.price }}</p>
+              </div>
+              {% endif %}
+              
+              <!-- Extras -->
+              {% if item.extras %}
+              <div style="margin-bottom: 15px;">
+                <h3 style="text-align: left; color: #ffdd00;">➕ EXTRAS</h3>
+                {% for extra_name, extra_data in item.extras.items() %}
+                  <p style="margin: 5px 0;">{{ extra_name }}: {{ extra_data.name }} - <span style="color: #ff0084; font-family: 'Bebas Neue', sans-serif;">{{ extra_data.price }}</span></p>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+            
+            <!-- Remove Button -->
+            <div style="flex: 0 0 100px;">
+              <button type="button" onclick="showRemoveModal({{ loop.index0 }}, '{{ item.get('build_name', 'Build ' ~ loop.index) }}')" style="background-color: #ff0084; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-family: 'Bebas Neue', sans-serif; font-size: 18px;">
+                REMOVE
+              </button>
+              <form id="removeForm{{ loop.index0 }}" action="{{ url_for('removeFromCart', index=loop.index0) }}" method="POST" style="display: none;">
+              </form>
+            </div>
+            
+          </div>
+        </div>
+      {% endfor %}
+      
+      <!-- Cart Summary -->
+      <div style="background-color: #1a1a1a; border-radius: 10px; padding: 30px; margin-top: 30px; border: 2px solid #ffdd00;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <h2 style="text-align: left; color: white;">TOTAL:</h2>
+            <h2 style="text-align: left; color: #ff0084; font-size: 40px; font-family: 'Bebas Neue', sans-serif;">£{{ "%.2f"|format(total_price) }}</h2>
+          </div>
+          <div style="display: flex; gap: 20px; align-items: center;">
+            <button type="button" onclick="showClearModal()" style="background-color: #666; color: white; border: none; padding: 15px 30px; border-radius: 5px; cursor: pointer; font-family: 'Bebas Neue', sans-serif; font-size: 20px; line-height: 1;">
+              CLEAR CART
+            </button>
+            <form id="clearCartForm" action="{{ url_for('clearCart') }}" method="POST" style="display: none;">
+            </form>
+            <a href="/checkout.html" style="background: linear-gradient(90deg, #ff0084 0%, #ffdd00 100%); color: white; border: none; padding: 15px 30px; border-radius: 5px; cursor: pointer; font-family: 'Bebas Neue', sans-serif; font-size: 20px; text-decoration: none; display: inline-block; line-height: 1; box-sizing: border-box;">
+              CHECKOUT
+            </a>
+          </div>
+        </div>
+      </div>
+      
+      <!-- Continue Shopping -->
+      <div style="text-align: center; margin-top: 30px;">
+        <a href="/create-page.html" style="color: #ffdd00; text-decoration: none; font-family: 'Bebas Neue', sans-serif; font-size: 24px;">
+          ← CONTINUE SHOPPING
+        </a>
+      </div>
+      
+    </div>
+  {% else %}
+    <!-- Empty Cart -->
+    <div style="text-align: center; padding: 100px 20px;">
+      <h2 style="font-size: 50px; color: #666;">Your cart is empty</h2>
+      <p style="color: #aaa; font-size: 20px; margin: 30px 0;">Build your dream e-bike and add it to cart!</p>
+      <a href="/create-page.html" style="display: inline-block; background: linear-gradient(90deg, #ff0084 0%, #ffdd00 100%); color: white; padding: 15px 40px; text-decoration: none; border-radius: 5px; font-family: 'Bebas Neue', sans-serif; font-size: 24px; margin-top: 20px;">
+        START BUILDING
+      </a>
+    </div>
+  {% endif %}
+
+  <!-- Remove Item Modal -->
+  <div id="removeModal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-title">🗑️ REMOVE ITEM</div>
+      <div class="modal-message" id="removeMessage">Are you sure you want to remove this item from your cart?</div>
+      <div class="modal-buttons">
+        <button class="modal-btn modal-btn-cancel" onclick="hideRemoveModal()">CANCEL</button>
+        <button class="modal-btn modal-btn-confirm" onclick="confirmRemove()">REMOVE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear Cart Modal -->
+  <div id="clearModal" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-title">⚠️ CLEAR CART</div>
+      <div class="modal-message">Are you sure you want to clear your entire cart? This cannot be undone.</div>
+      <div class="modal-buttons">
+        <button class="modal-btn modal-btn-cancel" onclick="hideClearModal()">CANCEL</button>
+        <button class="modal-btn modal-btn-confirm" onclick="confirmClear()">CLEAR ALL</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let removeFormId = null;
+
+    function showRemoveModal(index, buildName) {
+      removeFormId = 'removeForm' + index;
+      const message = `Are you sure you want to remove "${buildName}" from your cart?`;
+      document.getElementById('removeMessage').textContent = message;
+      document.getElementById('removeModal').style.display = 'flex';
+    }
+
+    function hideRemoveModal() {
+      document.getElementById('removeModal').style.display = 'none';
+      removeFormId = null;
+    }
+
+    function confirmRemove() {
+      if (removeFormId) {
+        document.getElementById(removeFormId).submit();
+      }
+    }
+
+    function showClearModal() {
+      document.getElementById('clearModal').style.display = 'flex';
+    }
+
+    function hideClearModal() {
+      document.getElementById('clearModal').style.display = 'none';
+    }
+
+    function confirmClear() {
+      document.getElementById('clearCartForm').submit();
+    }
+
+    // Close modals when clicking outside
+    document.getElementById('removeModal').addEventListener('click', function(e) {
+      if (e.target === this) {
+        hideRemoveModal();
+      }
+    });
+
+    document.getElementById('clearModal').addEventListener('click', function(e) {
+      if (e.target === this) {
+        hideClearModal();
+      }
+    });
+  </script>
+   
+</body>
+</html>

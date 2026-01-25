@@ -1,0 +1,84 @@
+{% macro product_dropdown(title, products, form_action, option_name, selected_name, selected_price, name_key, price_key, button_id) %}
+<details style="margin-bottom: 10px;">
+  <summary>{{ title }} {% if selected_name %}✓{% endif %}</summary>
+  <form id="{{ button_id }}Form" action="{{ form_action }}" method="POST">
+    {# Core hidden inputs - preserved across all forms #}
+    <input type="hidden" name="image" value="{{ image or '' }}">
+    <input type="hidden" name="frame_with_battery_kit" value="{{ frame_with_battery_kit or '' }}">
+    <input type="hidden" name="product_name" value="{{ product_name or '' }}">
+    <input type="hidden" name="brand" value="{{ brand or '' }}">
+    <input type="hidden" name="size" value="{{ size or '' }}">
+    <input type="hidden" name="price" value="{{ price or '' }}">
+    <input type="hidden" name="battery_name" value="{{ battery_name or '' }}">
+    <input type="hidden" name="battery_price" value="{{ battery_price or '' }}">
+    <input type="hidden" name="kit_name" value="{{ kit_name or '' }}">
+    <input type="hidden" name="kit_price" value="{{ kit_price or '' }}">
+    
+    {# Preserve editing state #}
+    {% if editing_build_index is defined %}
+    <input type="hidden" name="editing_build_index" value="{{ editing_build_index }}">
+    {% endif %}
+    {% if current_build_name %}
+    <input type="hidden" name="current_build_name" value="{{ current_build_name }}">
+    {% endif %}
+    
+    {# All optional product selections #}
+    <input type="hidden" name="torque_arm_name" value="{{ torque_arm_name if torque_arm_name is defined else '' }}">
+    <input type="hidden" name="torque_arm_price" value="{{ torque_arm_price if torque_arm_price is defined else '' }}">
+    <input type="hidden" name="brake_name" value="{{ brake_name if brake_name is defined else '' }}">
+    <input type="hidden" name="brake_price" value="{{ brake_price if brake_price is defined else '' }}">
+    <input type="hidden" name="tire_name" value="{{ tire_name if tire_name is defined else '' }}">
+    <input type="hidden" name="tire_price" value="{{ tire_price if tire_price is defined else '' }}">
+    <input type="hidden" name="surronthrottle_name" value="{{ surronthrottle_name if surronthrottle_name is defined else '' }}">
+    <input type="hidden" name="surronthrottle_price" value="{{ surronthrottle_price if surronthrottle_price is defined else '' }}">
+    <input type="hidden" name="seat_name" value="{{ seat_name if seat_name is defined else '' }}">
+    <input type="hidden" name="seat_price" value="{{ seat_price if seat_price is defined else '' }}">
+    <input type="hidden" name="peg_name" value="{{ peg_name if peg_name is defined else '' }}">
+    <input type="hidden" name="peg_price" value="{{ peg_price if peg_price is defined else '' }}">
+    <input type="hidden" name="light_name" value="{{ light_name if light_name is defined else '' }}">
+    <input type="hidden" name="light_price" value="{{ light_price if light_price is defined else '' }}">
+    <input type="hidden" name="brakerotor_name" value="{{ brakerotor_name if brakerotor_name is defined else '' }}">
+    <input type="hidden" name="brakerotor_price" value="{{ brakerotor_price if brakerotor_price is defined else '' }}">
+    <input type="hidden" name="fork_name" value="{{ fork_name if fork_name is defined else '' }}">
+    <input type="hidden" name="fork_price" value="{{ fork_price if fork_price is defined else '' }}">
+    <input type="hidden" name="grip_name" value="{{ grip_name if grip_name is defined else '' }}">
+    <input type="hidden" name="grip_price" value="{{ grip_price if grip_price is defined else '' }}">
+    <input type="hidden" name="batterybag_name" value="{{ batterybag_name if batterybag_name is defined else '' }}">
+    <input type="hidden" name="batterybag_price" value="{{ batterybag_price if batterybag_price is defined else '' }}">
+    <input type="hidden" name="frontplate_name" value="{{ frontplate_name if frontplate_name is defined else '' }}">
+    <input type="hidden" name="frontplate_price" value="{{ frontplate_price if frontplate_price is defined else '' }}">
+
+    <div class="option-list">
+      {% if products %}
+        {% for item in products %}
+          <label>
+            <input type="radio" name="{{ option_name }}" value="{{ loop.index }}"
+                   data-name="{{ item[name_key] }}" 
+                   onchange="update{{ button_id }}Button()"
+                   {% if not selected_name %} required{% endif %}
+                   {% if selected_name == item[name_key] %}checked{% endif %}>
+            {{ item[name_key] }}{% if selected_name == item[name_key] %} (SELECTED ✓){% endif %} - £{{ item[price_key] }}
+          </label>
+        {% endfor %}
+      {% endif %}
+    </div>
+    <button id="{{ button_id }}Button" class="xx" type="submit" style="{% if not selected_name %}display: none;{% endif %}">Select {{ title }}</button>
+    <script>
+      var current{{ button_id }} = "{{ selected_name if selected_name else '' }}";
+      function update{{ button_id }}Button() {
+        var selected = document.querySelector('input[name="{{ option_name }}"]:checked');
+        var button = document.getElementById('{{ button_id }}Button');
+        button.style.display = 'inline-block';
+        if (selected && selected.dataset.name === current{{ button_id }}) {
+          button.textContent = 'Deselect {{ title }}';
+        } else {
+          button.textContent = 'Select {{ title }}';
+        }
+      }
+      if (current{{ button_id }}) {
+        document.getElementById('{{ button_id }}Button').textContent = 'Deselect {{ title }}';
+      }
+    </script>
+  </form>
+</details>
+{% endmacro %}
