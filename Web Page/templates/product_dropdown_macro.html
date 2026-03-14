@@ -2,7 +2,7 @@
 <details style="margin-bottom: 10px;">
   <summary>{{ title }} {% if selected_name %}✓{% endif %}</summary>
   <form id="{{ button_id }}Form" action="{{ form_action }}" method="POST">
-    {# Core hidden inputs - preserved across all forms #}
+    {# Hidden inputs #}
     <input type="hidden" name="image" value="{{ image or '' }}">
     <input type="hidden" name="frame_with_battery_kit" value="{{ frame_with_battery_kit or '' }}">
     <input type="hidden" name="product_name" value="{{ product_name or '' }}">
@@ -14,7 +14,7 @@
     <input type="hidden" name="kit_name" value="{{ kit_name or '' }}">
     <input type="hidden" name="kit_price" value="{{ kit_price or '' }}">
     
-    {# Preserve editing state #}
+    {# Edit state #}
     {% if editing_build_index is defined %}
     <input type="hidden" name="editing_build_index" value="{{ editing_build_index }}">
     {% endif %}
@@ -22,7 +22,7 @@
     <input type="hidden" name="current_build_name" value="{{ current_build_name }}">
     {% endif %}
     
-    {# All optional product selections #}
+    {# Products #}
     <input type="hidden" name="torque_arm_name" value="{{ torque_arm_name if torque_arm_name is defined else '' }}">
     <input type="hidden" name="torque_arm_price" value="{{ torque_arm_price if torque_arm_price is defined else '' }}">
     <input type="hidden" name="brake_name" value="{{ brake_name if brake_name is defined else '' }}">
@@ -57,7 +57,7 @@
                    onchange="update{{ button_id }}Button()"
                    {% if not selected_name %} required{% endif %}
                    {% if selected_name == item[name_key] %}checked{% endif %}>
-            {{ item[name_key] }}{% if selected_name == item[name_key] %} (SELECTED ✓){% endif %} - £{{ item[price_key] }}
+            {{ item[name_key] }}{% if selected_name == item[name_key] %} (SELECTED ✓){% endif %} - {{ item[price_key] }}
           </label>
         {% endfor %}
       {% endif %}

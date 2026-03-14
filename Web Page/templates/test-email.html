@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Firebase Email Test - Volt Cycle</title>
+  <style>
+    body {
+      background-color: rgb(40, 40, 40);
+      color: white;
+      font-family: Arial, sans-serif;
+      padding: 20px;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    h1 {
+      color: #ffaa00;
+      text-align: center;
+    }
+    .test-section {
+      background: rgb(0, 0, 0);
+      padding: 20px;
+      border-radius: 12px;
+      margin: 20px 0;
+    }
+    .test-section h2 {
+      color: #ffaa00;
+      margin-top: 0;
+    }
+    input {
+      width: 100%;
+      padding: 10px;
+      margin: 10px 0;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+    button {
+      background: #ffaa00;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 16px;
+      margin: 5px;
+    }
+    button:hover {
+      background: #ffc400;
+    }
+    .log {
+      background: #1e1e1e;
+      padding: 15px;
+      border-radius: 8px;
+      margin: 10px 0;
+      font-family: monospace;
+      white-space: pre-wrap;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    .success { color: #4caf50; }
+    .error { color: #f44336; }
+    .info { color: #2196F3; }
+    .warning { color: #ff9800; }
+    .result {
+      padding: 10px;
+      margin: 10px 0;
+      border-radius: 5px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🔧 Firebase Email Configuration Test</h1>
+  
+  <div class="test-section">
+    <h2>1. Firebase Configuration Check</h2>
+    <div id="configCheck" class="log">Checking configuration...</div>
+    <button onclick="checkConfig()">Re-check Configuration</button>
+  </div>
+
+  <div class="test-section">
+    <h2>2. Test Password Reset Email</h2>
+    <input type="email" id="testEmail" placeholder="Enter email to test" value="">
+    <button onclick="testPasswordReset()">Send Test Reset Email</button>
+    <div id="testResult" class="log"></div>
+  </div>
+
+  <div class="test-section">
+    <h2>3. Check Current User</h2>
+    <button onclick="checkCurrentUser()">Check Auth State</button>
+    <div id="userCheck" class="log"></div>
+  </div>
+
+  <div class="test-section">
+    <h2>4. Troubleshooting Checklist</h2>
+    <div class="log">
+      <strong>Before testing, verify:</strong>
+      
+      1. Firebase Console Setup:
+         • Go to: console.firebase.google.com/project/e-bike-part-picker
+         • Authentication → Settings → Authorized domains
+         • Ensure 'localhost' and your domain are listed
+      
+      2. Email Template:
+         • Authentication → Templates → Password reset
+         • Click "Edit" and check the action URL
+         • Should be: http://localhost:8000/reset-password.html (for dev)
+      
+      3. Sign-in Method:
+         • Authentication → Sign-in method
+         • Email/Password should be ENABLED
+      
+      4. User Exists:
+         • Authentication → Users
+         • The email you're testing must exist in Firebase
+      
+      5. Quota Check:
+         • Free tier: 100 emails/day
+         • Check if you've exceeded this limit
+      
+      6. Email Settings (Advanced):
+         • Firebase Console → Project Settings
+         • Check if custom email domain is configured
+    </div>
+  </div>
+
+  <div class="test-section">
+    <h2>5. Console Logs</h2>
+    <button onclick="clearLogs()">Clear Logs</button>
+    <div id="consoleLogs" class="log">Console output will appear here...</div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+    import { getAuth, sendPasswordResetEmail, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyANNJ-AoREChW9zA31GhESkFpiXbTEfn84",
+      authDomain: "e-bike-part-picker.firebaseapp.com",
+      projectId: "e-bike-part-picker",
+      storageBucket: "e-bike-part-picker.appspot.com",
+      messagingSenderId: "648665577489",
+      appId: "1:648665577489:web:af277a1c8bb0ceff5159b0",
+      measurementId: "G-2M6MD4VYKX"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    // Log capture
+    const logs = [];
+    const originalLog = console.log;
+    const originalError = console.error;
+    const originalWarn = console.warn;
+
+    function log(message, type = 'info') {
+      const timestamp = new Date().toLocaleTimeString();
+      logs.push({ timestamp, message, type });
+      updateLogDisplay();
+      
+      // Also log to browser console
+      if (type === 'error') originalError(message);
+      else if (type === 'warning') originalWarn(message);
+      else originalLog(message);
+    }
+
+    function updateLogDisplay() {
+      const logDiv = document.getElementById('consoleLogs');
+      logDiv.innerHTML = logs.map(l => 
+        `<span class="${l.type}">[${l.timestamp}] ${l.message}</span>`
+      ).join('\n');
+      logDiv.scrollTop = logDiv.scrollHeight;
+    }
+
+    // Override console methods
+    console.log = (...args) => { log(args.join(' '), 'info'); originalLog(...args); };
+    console.error = (...args) => { log(args.join(' '), 'error'); originalError(...args); };
+    console.warn = (...args) => { log(args.join(' '), 'warning'); originalWarn(...args); };
+
+    // Make functions global
+    window.checkConfig = function() {
+      const configDiv = document.getElementById('configCheck');
+      configDiv.innerHTML = '';
+      
+      const checks = [
+        { name: 'API Key', value: firebaseConfig.apiKey, status: firebaseConfig.apiKey ? '✓' : '✗' },
+        { name: 'Auth Domain', value: firebaseConfig.authDomain, status: firebaseConfig.authDomain ? '✓' : '✗' },
+        { name: 'Project ID', value: firebaseConfig.projectId, status: firebaseConfig.projectId ? '✓' : '✗' },
+        { name: 'Auth Object', value: auth ? 'Initialized' : 'Not initialized', status: auth ? '✓' : '✗' },
+        { name: 'Current URL', value: window.location.href, status: '✓' },
+        { name: 'Origin', value: window.location.origin, status: '✓' }
+      ];
+
+      let output = '<strong>Configuration Status:</strong>\n\n';
+      checks.forEach(check => {
+        output += `${check.status} ${check.name}: ${check.value}\n`;
+      });
+
+      configDiv.innerHTML = `<span class="${checks.every(c => c.status === '✓') ? 'success' : 'error'}">${output}</span>`;
+      log('Configuration check completed');
+    };
+
+    window.testPasswordReset = async function() {
+      const email = document.getElementById('testEmail').value;
+      const resultDiv = document.getElementById('testResult');
+      
+      if (!email) {
+        resultDiv.innerHTML = '<span class="error">❌ Please enter an email address</span>';
+        return;
+      }
+
+      resultDiv.innerHTML = '<span class="info">⏳ Sending password reset email...</span>';
+      log(`Attempting to send password reset email to: ${email}`);
+
+      try {
+        const actionCodeSettings = {
+          url: window.location.origin + '/reset-password.html',
+          handleCodeInApp: false
+        };
+
+        log(`Action URL configured: ${actionCodeSettings.url}`);
+
+        await sendPasswordResetEmail(auth, email, actionCodeSettings);
+        
+        const successMsg = `✅ SUCCESS! Password reset email sent to: ${email}\n\n` +
+                          `Check:\n` +
+                          `1. Inbox of ${email}\n` +
+                          `2. Spam/Junk folder\n` +
+                          `3. Wait 5-10 minutes for delivery\n` +
+                          `4. Email will come from: noreply@e-bike-part-picker.firebaseapp.com\n\n` +
+                          `Reset link will redirect to: ${actionCodeSettings.url}`;
+        
+        resultDiv.innerHTML = `<span class="success">${successMsg}</span>`;
+        log(`Password reset email sent successfully to ${email}`);
+        
+      } catch (error) {
+        log(`Password reset error: ${error.code} - ${error.message}`, 'error');
+        
+        let errorMsg = `❌ ERROR: ${error.code}\n\n`;
+        
+        switch(error.code) {
+          case 'auth/user-not-found':
+            errorMsg += `No user found with email: ${email}\n\n` +
+                       `Action Required:\n` +
+                       `1. Go to Firebase Console → Authentication → Users\n` +
+                       `2. Check if ${email} exists\n` +
+                       `3. If not, create a test account first`;
+            break;
+          case 'auth/invalid-email':
+            errorMsg += `Email format is invalid: ${email}`;
+            break;
+          case 'auth/too-many-requests':
+            errorMsg += `Too many password reset requests.\n` +
+                       `Wait 30 minutes and try again.`;
+            break;
+          case 'auth/network-request-failed':
+            errorMsg += `Network error - check your internet connection.`;
+            break;
+          case 'auth/unauthorized-domain':
+            errorMsg += `Current domain is not authorized in Firebase.\n\n` +
+                       `Action Required:\n` +
+                       `1. Go to Firebase Console\n` +
+                       `2. Authentication → Settings → Authorized domains\n` +
+                       `3. Add: ${window.location.hostname}`;
+            break;
+          default:
+            errorMsg += error.message;
+        }
+        
+        resultDiv.innerHTML = `<span class="error">${errorMsg}</span>`;
+      }
+    };
+
+    window.checkCurrentUser = function() {
+      const userDiv = document.getElementById('userCheck');
+      
+      onAuthStateChanged(auth, (user) => {
+        if (user) {
+          const info = `✓ User logged in:\n\n` +
+                      `Email: ${user.email}\n` +
+                      `UID: ${user.uid}\n` +
+                      `Email Verified: ${user.emailVerified ? 'Yes' : 'No'}\n` +
+                      `Created: ${new Date(user.metadata.creationTime).toLocaleString()}`;
+          userDiv.innerHTML = `<span class="success">${info}</span>`;
+          log(`Current user: ${user.email}`);
+        } else {
+          userDiv.innerHTML = '<span class="warning">⚠ No user currently logged in</span>';
+          log('No user logged in');
+        }
+      });
+    };
+
+    window.clearLogs = function() {
+      logs.length = 0;
+      updateLogDisplay();
+    };
+
+    // Auto-check on load
+    window.addEventListener('load', () => {
+      checkConfig();
+      log('Test page loaded successfully');
+    });
+  </script>
+</body>
+</html>

@@ -13,6 +13,7 @@ h1{
   font-family: 'Bebas Neue', sans-serif;
   font-weight: 100;
   background: linear-gradient(90deg, #ff0084 0%, #ffdd00 50% ,#ff0084 100% );
+  background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -151,7 +152,7 @@ body{
   margin-top: 20px;
 }
 
-/* Custom Modal Styles */
+/* Modal */
 .modal-overlay {
   display: none;
   position: fixed;
@@ -312,7 +313,7 @@ body{
   margin: 30px 0;
 }
 
-/* Edit build name styles */
+/* Edit name */
 .edit-name-btn {
   background: none;
   border: none;
@@ -366,6 +367,46 @@ body{
   color: white;
 }
 
+.login-notification {
+  display: none;
+  background: linear-gradient(135deg, #ff0084 0%, #ff4444 100%);
+  border: 3px solid #ffdd00;
+  border-radius: 15px;
+  padding: 40px;
+  margin: 50px auto;
+  max-width: 600px;
+  text-align: center;
+  box-shadow: 0 8px 30px rgba(255, 0, 132, 0.4);
+}
+
+.login-notification h2 {
+  font-size: 45px;
+  color: white;
+  margin-bottom: 20px;
+}
+
+.login-notification p {
+  font-size: 22px;
+  color: white;
+  margin: 20px 0;
+}
+
+.login-notification .btn {
+  background-color: #ffdd00;
+  color: #1a1a1a;
+  font-weight: bold;
+  margin-top: 20px;
+}
+
+.login-notification .btn:hover {
+  background-color: #ffbb00;
+  transform: scale(1.1);
+}
+
+.builds-container {
+  display: block;
+}
+
 </style>
 </head>
 
@@ -375,21 +416,30 @@ body{
   <hr class="line-h0">
   <h2>💾 MY SAVED BUILDS</h2>
   
-  <div class="container">
+  <!-- Login Notification -->
+  <div class="login-notification" id="loginNotification">
+    <h2>🔒 Login Required</h2>
+    <p>You must be logged in to access your saved builds.</p>
+    <p>Please log in or create an account to view and manage your builds.</p>
+    <a href="/login-page.html" class="btn">Go to Login Page</a>
+  </div>
+  
+  <div class="container builds-container" id="buildsContainer">
     {% if builds and builds|length > 0 %}
       {% for build in builds %}
+        {% set actual_index = build.storage_index if build.storage_index is defined else loop.index0 %}
         <div class="build-card">
           <div class="build-header">
             <div>
-              <span id="buildNameDisplay{{ loop.index0 }}" style="display: inline;">
+              <span id="buildNameDisplay{{ actual_index }}" style="display: inline;">
                 <h3 class="build-title" style="display: inline;">{{ build.build_name or 'Unnamed Build' }}</h3>
-                <button class="edit-name-btn" onclick="startEditName({{ loop.index0 }}, '{{ build.build_name or 'Unnamed Build' }}')" title="Edit build name">✏️</button>
+                <button class="edit-name-btn" data-build-index="{{ actual_index }}" onclick="startEditName(Number(this.dataset.buildIndex))" title="Edit build name">✏️</button>
               </span>
-              <span id="buildNameEdit{{ loop.index0 }}" style="display: none;">
-                <input type="text" id="buildNameInput{{ loop.index0 }}" class="edit-name-input" value="{{ build.build_name or 'Unnamed Build' }}" maxlength="30">
+              <span id="buildNameEdit{{ actual_index }}" style="display: none;">
+                <input type="text" id="buildNameInput{{ actual_index }}" class="edit-name-input" value="{{ build.build_name or 'Unnamed Build' }}" maxlength="30">
                 <span class="edit-name-actions">
-                  <button class="save-name-btn" onclick="saveBuildName({{ loop.index0 }})">✓ SAVE</button>
-                  <button class="cancel-name-btn" onclick="cancelEditName({{ loop.index0 }})">✕ CANCEL</button>
+                  <button class="save-name-btn" data-build-index="{{ actual_index }}" onclick="saveBuildName(Number(this.dataset.buildIndex))">✓ SAVE</button>
+                  <button class="cancel-name-btn" data-build-index="{{ actual_index }}" onclick="cancelEditName(Number(this.dataset.buildIndex))">✕ CANCEL</button>
                 </span>
               </span>
               <p class="build-date">Saved: {{ build.timestamp[:10] if build.timestamp else 'Unknown Date' }}</p>
@@ -421,7 +471,7 @@ body{
               <div class="detail-item">
                 <h3>🔋 BATTERY</h3>
                 <p>{{ build.battery.name }}</p>
-                <p class="price">£{{ build.battery.price }}</p>
+                <p class="price">{{ build.battery.price }}</p>
               </div>
               {% endif %}
               
@@ -461,13 +511,13 @@ body{
           
           <!-- Action Buttons -->
           <div class="build-actions">
-            <a href="{{ url_for('loadBuild', build_index=loop.index0) }}" class="btn btn-edit">✏️ EDIT BUILD</a>
-            <form id="cartForm{{ loop.index0 }}" action="{{ url_for('addBuildToCart', build_index=loop.index0) }}" method="POST" style="display: inline;">
-              <input type="hidden" name="force_add" id="forceAdd{{ loop.index0 }}" value="false">
-              <button type="button" class="btn btn-cart" onclick="handleAddToCart({{ loop.index0 }}, '{{ build.build_name }}')">🛒 GO TO CART</button>
+            <a href="{{ url_for('loadBuild', build_index=actual_index) }}" class="btn btn-edit">✏️ EDIT BUILD</a>
+            <form id="cartForm{{ actual_index }}" action="{{ url_for('addBuildToCart', build_index=actual_index) }}" method="POST" style="display: inline;">
+              <input type="hidden" name="force_add" id="forceAdd{{ actual_index }}" value="false">
+              <button type="button" class="btn btn-cart" data-build-index="{{ actual_index }}" data-build-name="{{ build.build_name or 'Unnamed Build' }}" onclick="handleAddToCart(Number(this.dataset.buildIndex), this.dataset.buildName)">🛒 GO TO CART</button>
             </form>
-            <button type="button" class="btn btn-delete" onclick="showDeleteModal({{ loop.index0 }}, '{{ build.build_name }}')">🗑️ DELETE</button>
-            <form id="deleteForm{{ loop.index0 }}" action="{{ url_for('deleteBuild', build_index=loop.index0) }}" method="POST" style="display: none;">
+            <button type="button" class="btn btn-delete" data-build-index="{{ actual_index }}" data-build-name="{{ build.build_name or 'Unnamed Build' }}" onclick="showDeleteModal(Number(this.dataset.buildIndex), this.dataset.buildName)">🗑️ DELETE</button>
+            <form id="deleteForm{{ actual_index }}" action="{{ url_for('deleteBuild', build_index=actual_index) }}" method="POST" style="display: none;">
             </form>
           </div>
         </div>
@@ -543,7 +593,7 @@ body{
     });
 
     // Edit build name functions
-    function startEditName(buildIndex, currentName) {
+    function startEditName(buildIndex) {
       document.getElementById('buildNameDisplay' + buildIndex).style.display = 'none';
       document.getElementById('buildNameEdit' + buildIndex).style.display = 'inline';
       document.getElementById('buildNameInput' + buildIndex).focus();
@@ -628,6 +678,69 @@ body{
         if (button) {
           button.click();
         }
+      }
+    });
+  </script>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyANNJ-AoREChW9zA31GhESkFpiXbTEfn84",
+      authDomain: "e-bike-part-picker.firebaseapp.com",
+      projectId: "e-bike-part-picker",
+      storageBucket: "e-bike-part-picker.appspot.com",
+      messagingSenderId: "648665577489",
+      appId: "1:648665577489:web:af277a1c8bb0ceff5159b0",
+      measurementId: "G-2M6MD4VYKX"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    async function syncServerAuth(user) {
+      const response = await fetch('/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(user ? {
+          uid: user.uid,
+          email: user.email || '',
+          displayName: user.displayName || ''
+        } : {})
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to sync authentication state with the server');
+      }
+
+      return response.json();
+    }
+
+    // Check authentication status
+    onAuthStateChanged(auth, async (user) => {
+      const loginNotification = document.getElementById('loginNotification');
+      const buildsContainer = document.getElementById('buildsContainer');
+
+      try {
+        const syncResult = await syncServerAuth(user);
+        if (syncResult.changed) {
+          window.location.reload();
+          return;
+        }
+      } catch (error) {
+        console.error('Auth sync error:', error);
+      }
+      
+      if (user) {
+        // User is logged in - show builds
+        loginNotification.style.display = 'none';
+        buildsContainer.style.display = 'block';
+      } else {
+        // User is NOT logged in - show login message
+        loginNotification.style.display = 'block';
+        buildsContainer.style.display = 'none';
       }
     });
   </script>

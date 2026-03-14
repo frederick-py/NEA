@@ -1,16 +1,16 @@
-import os
+﻿import os
 import json
 import pandas as pd
 from flask import Flask, render_template, request, redirect, session, jsonify
-from database import get_db_connection
+from db.database import get_db_connection, init_db  
 from algorithms import (
     search_products, filter_by_price_range, sort_products,
     check_battery_kit_compatibility, calculate_build_price,
-    validate_product_data, recommend_compatible_kits
+    validate_product_data, recommend_compatible_kits,
+    _extract_voltage, _allowed_kit_voltages
 )
 from validation import (
-    validate_build_name, sanitize_input, validate_price,
-    validate_form_data, validate_search_query
+    validate_build_name, sanitize_input, validate_search_query
 )
 from dotenv import load_dotenv
 
@@ -21,74 +21,281 @@ app = Flask(__name__)
 app.secret_key = os.getenv('SECRET_KEY', 'your-secret-key-change-this-in-production')
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+JSON_DIR = os.path.join(BASE_DIR, 'json')
+STATIC_DIR = os.path.join(BASE_DIR, 'static')
+SAVED_BUILDS_FILE = os.path.join(JSON_DIR, 'saved_builds.json')
 
-# Temporary: Keep CSV loading for backwards compatibility during transition
-# TODO: Remove these and use database queries throughout
-DF_FRAMES = pd.read_csv(os.path.join(BASE_DIR, 'frames.csv'))
-DF_BATTERIES = pd.read_csv(os.path.join(BASE_DIR, 'batteries.csv'))
-DF_KITS = pd.read_csv(os.path.join(BASE_DIR, 'kits.csv'))
-DF_BRAKES = pd.read_csv(os.path.join(BASE_DIR, 'brakes.csv'))
-DF_TORQUE_ARMS = pd.read_csv(os.path.join(BASE_DIR, '..', 'torquearms.csv'))
-DF_TIRES = pd.read_csv(os.path.join(BASE_DIR, 'tires.csv'))
-DF_SURRONTHROTTLE = pd.read_csv(os.path.join(BASE_DIR, 'surronthrottle.csv'))
-DF_SEATS = pd.read_csv(os.path.join(BASE_DIR, 'seats.csv'))
-DF_PEGS = pd.read_csv(os.path.join(BASE_DIR, 'pegs.csv'))
-DF_LIGHTS = pd.read_csv(os.path.join(BASE_DIR, 'lights.csv'))
-DF_BRAKEROTORS = pd.read_csv(os.path.join(BASE_DIR, 'brakerotors.csv'))
-DF_FORKS = pd.read_csv(os.path.join(BASE_DIR, 'forks.csv'))
-DF_GRIPS = pd.read_csv(os.path.join(BASE_DIR, 'grips.csv'))
-DF_BATTERYBAGS = pd.read_csv(os.path.join(BASE_DIR, 'batterybags.csv'))
-DF_FRONTPLATE = pd.read_csv(os.path.join(BASE_DIR, 'frontplate.csv'))
 
-# Helper functions for database queries (for gradual migration)
+def _load_saved_builds():
+    try:
+        with open(SAVED_BUILDS_FILE, 'r') as builds_file:
+            builds = json.load(builds_file)
+            return builds if isinstance(builds, list) else []
+    except (FileNotFoundError, json.JSONDecodeError):
+        return []
+
+
+def _write_saved_builds(builds):
+    with open(SAVED_BUILDS_FILE, 'w') as builds_file:
+        json.dump(builds, builds_file, indent=2)
+
+
+def _get_session_auth_user():
+    auth_user = session.get('auth_user')
+    return auth_user if isinstance(auth_user, dict) else None
+
+
+def _get_current_user_email():
+    auth_user = _get_session_auth_user() or {}
+    return str(auth_user.get('email') or '').strip().lower()
+
+
+def _get_current_user_id():
+    auth_user = _get_session_auth_user() or {}
+    user_id = str(auth_user.get('uid') or '').strip()
+    if user_id:
+        return user_id
+    return _get_current_user_email()
+
+
+def _build_owned_by_user(build, user_id, user_email=''):
+    owner_id = str(build.get('owner_id') or '').strip()
+    owner_email = str(build.get('owner_email') or '').strip().lower()
+
+    if owner_id and user_id:
+        return owner_id == user_id
+    if owner_email and user_email:
+        return owner_email == user_email
+    return False
+
+
+def _filter_builds_for_user(builds, user_id, user_email=''):
+    visible_builds = []
+    for index, build in enumerate(builds):
+        if _build_owned_by_user(build, user_id, user_email):
+            build_copy = dict(build)
+            build_copy['storage_index'] = index
+            visible_builds.append(build_copy)
+    return visible_builds
+
+
+def _resolve_owned_build_index(build_index, builds, user_id, user_email=''):
+    if 0 <= build_index < len(builds) and _build_owned_by_user(builds[build_index], user_id, user_email):
+        return build_index
+
+    owned_indexes = [
+        index for index, build in enumerate(builds)
+        if _build_owned_by_user(build, user_id, user_email)
+    ]
+    if 0 <= build_index < len(owned_indexes):
+        return owned_indexes[build_index]
+    return None
+
+
+def _current_user_owns_build(build_index):
+    user_id = _get_current_user_id()
+    user_email = _get_current_user_email()
+    if not user_id and not user_email:
+        return None, None, []
+
+    builds = _load_saved_builds()
+    resolved_index = _resolve_owned_build_index(build_index, builds, user_id, user_email)
+    if resolved_index is None:
+        return None, None, builds
+    return builds[resolved_index], resolved_index, builds
+
+def _normalise_frame_image(row, index):
+    img = (row.get('image_url') or '').strip()
+    if img:
+        if img.lower().startswith(('http://', 'https://')):
+            return f'ProductImages/Frame{index+1}.png'
+        full = os.path.join(STATIC_DIR, img)
+        if os.path.exists(full):
+            return img
+    return f'ProductImages/Frame{index+1}.png'
+
+def _overlay_image(base_img, count):
+    """
+    Try to append 'X' characters to a local image name; if the resulting
+    file isnâ€™t present, or the base is a URL, return the base unchanged.
+    """
+    if not base_img:
+        base_img = 'ProductImages/Frame1.png'
+    if base_img.lower().startswith(('http://', 'https://')):
+        return base_img                          # donâ€™t touch remote URLs
+    base, ext = os.path.splitext(base_img)
+    candidate = f"{base}{'X'*count}{ext}"
+    full = os.path.join(STATIC_DIR, candidate)
+    return candidate if os.path.exists(full) else base_img
+
+def _normalise_image_path(img):
+    if img and not img.lower().startswith(('http://', 'https://')):
+        full = os.path.join(STATIC_DIR, img)
+        if os.path.exists(full):
+            return img
+    return 'ProductImages/Frame1.png'
+
+init_db()
+
 def get_all_frames():
-    """Get all frames from database"""
     conn = get_db_connection()
     frames = conn.execute('SELECT * FROM frames').fetchall()
     conn.close()
     return [dict(row) for row in frames]
 
 def get_frame_by_id(frame_id):
-    """Get a specific frame by ID"""
     conn = get_db_connection()
-    frame = conn.execute('SELECT * FROM frames WHERE id = ?', (frame_id,)).fetchone()
+    frame = conn.execute('SELECT * FROM frames WHERE row_id = ?', (frame_id,)).fetchone()
     conn.close()
     return dict(frame) if frame else None
 
 def get_all_batteries():
-    """Get all batteries from database"""
     conn = get_db_connection()
     batteries = conn.execute('SELECT * FROM batteries').fetchall()
     conn.close()
     return [dict(row) for row in batteries]
 
+def get_battery_by_id(battery_id):
+    conn = get_db_connection()
+    battery = conn.execute('SELECT * FROM batteries WHERE row_id = ?', (battery_id,)).fetchone()
+    conn.close()
+    return dict(battery) if battery else None
+
 def get_all_kits():
-    """Get all kits from database"""
     conn = get_db_connection()
     kits = conn.execute('SELECT * FROM kits').fetchall()
     conn.close()
-    return [dict(row) for row in kits]
+    results = []
+    for row in kits:
+        k = dict(row)
+        if not k.get('voltage'):
+            k['voltage'] = _extract_voltage(k.get('kit_name', ''))
+        results.append(k)
+    return results
+
+def get_kit_by_id(kit_id):
+    conn = get_db_connection()
+    kit = conn.execute('SELECT * FROM kits WHERE row_id = ?', (kit_id,)).fetchone()
+    conn.close()
+    if kit:
+        k = dict(kit)
+        if not k.get('voltage'):
+            k['voltage'] = _extract_voltage(k.get('kit_name', ''))
+        return k
+    return None
 
 def get_products_by_table(table_name):
-    """Generic function to get all products from any table"""
     conn = get_db_connection()
     products = conn.execute(f'SELECT * FROM {table_name}').fetchall()
     conn.close()
     return [dict(row) for row in products]
 
+
+EXTRA_LINK_CONFIG = {
+    'brakes': ('brakes', 'brake_name', 'brake_link'),
+    'tires': ('tires', 'tire_name', 'tire_link'),
+    'seat': ('seats', 'seat_name', 'seat_link'),
+    'pegs': ('pegs', 'peg_name', 'peg_link'),
+    'lights': ('lights', 'light_name', 'light_link'),
+    'brake_rotors': ('brakerotors', 'rotor_name', 'rotor_link'),
+    'fork': ('forks', 'fork_name', 'fork_link'),
+    'grips': ('grips', 'grip_name', 'grip_link'),
+    'battery_bag': ('batterybags', 'bag_name', 'bag_link'),
+    'front_plate': ('frontplate', 'frontplate_name', 'plate_link')
+}
+
+
+def _normalize_extra_key(extra_key):
+    return str(extra_key or '').strip().lower().replace(' ', '_')
+
+
+def resolve_extra_link(extra_key, name_val):
+    if not name_val:
+        return ''
+    cfg = EXTRA_LINK_CONFIG.get(_normalize_extra_key(extra_key))
+    if not cfg:
+        return ''
+    table, name_col, link_col = cfg
+    products = get_products_by_table(table)
+    for product in products:
+        if product.get(name_col) == name_val:
+            return product.get(link_col, '')
+    return ''
+
+
+def resolve_frame_details(frame_name, frame_colour='', preferred_link=''):
+    resolved_colour = frame_colour or ''
+    resolved_link = preferred_link or ''
+
+    if not frame_name:
+        return resolved_colour, resolved_link
+
+    frames = get_all_frames()
+
+    # First try exact name + colour.
+    if not resolved_link and resolved_colour:
+        for frame in frames:
+            if frame.get('product_name') == frame_name and frame.get('colour') == resolved_colour:
+                resolved_link = frame.get('product_link', '')
+                break
+
+    # Then fall back to name-only and recover colour for legacy data.
+    if not resolved_link:
+        for frame in frames:
+            if frame.get('product_name') == frame_name:
+                if not resolved_colour:
+                    resolved_colour = frame.get('colour', '')
+                resolved_link = frame.get('product_link', '')
+                break
+
+    return resolved_colour, resolved_link
+
+
+def resolve_battery_link(battery_name, preferred_link=''):
+    if preferred_link:
+        return preferred_link
+    if not battery_name:
+        return ''
+    for battery in get_all_batteries():
+        if battery.get('name') == battery_name:
+            return battery.get('battery_link', '')
+    return ''
+
+
+def resolve_kit_link(kit_name, preferred_link=''):
+    if preferred_link:
+        return preferred_link
+    if not kit_name:
+        return ''
+    for kit in get_all_kits():
+        if kit.get('kit_name') == kit_name:
+            return kit.get('kit_link', '')
+    return ''
+
+
+def _parse_price(value):
+    if value is None:
+        return 0.0
+    try:
+        return float(str(value).replace('Â£', '').replace('$', '').replace(',', '').strip())
+    except (ValueError, TypeError):
+        return 0.0
+
+
+def calculate_cart_total(cart_items):
+    total_price = 0.0
+    for item in cart_items:
+        total_price += _parse_price(item.get('frame', {}).get('price'))
+        total_price += _parse_price(item.get('battery', {}).get('price'))
+        total_price += _parse_price(item.get('kit', {}).get('price'))
+        for extra_data in item.get('extras', {}).values():
+            total_price += _parse_price(extra_data.get('price'))
+    return total_price
+
 # Product configuration for all optional extras
 PRODUCT_CONFIGS = {
-    'torque_arms': {
-        'df': 'DF_TORQUE_ARMS',
-        'name_col': 'torque_arm_name',
-        'price_col': 'torque_arm_price',
-        'link_col': 'torque_arm_link',
-        'form_key': 'torque_arm_option',
-        'selection_keys': ('torque_arm_name', 'torque_arm_price'),
-        'list_keys': ('name', 'price', 'link')
-    },
     'brakes': {
-        'df': 'DF_BRAKES',
+        'table': 'brakes',
         'name_col': 'brake_name',
         'price_col': 'brake_price',
         'form_key': 'brake_option',
@@ -96,23 +303,15 @@ PRODUCT_CONFIGS = {
         'list_keys': ('brake_name', 'brake_price')
     },
     'tires': {
-        'df': 'DF_TIRES',
+        'table': 'tires',
         'name_col': 'tire_name',
         'price_col': 'tire_price',
         'form_key': 'tire_option',
         'selection_keys': ('tire_name', 'tire_price'),
         'list_keys': ('tire_name', 'tire_price')
     },
-    'surronthrottles': {
-        'df': 'DF_SURRONTHROTTLE',
-        'name_col': 'throttle_name',
-        'price_col': 'throttle_price',
-        'form_key': 'surronthrottle_option',
-        'selection_keys': ('surronthrottle_name', 'surronthrottle_price'),
-        'list_keys': ('throttle_name', 'throttle_price')
-    },
     'seats': {
-        'df': 'DF_SEATS',
+        'table': 'seats',
         'name_col': 'seat_name',
         'price_col': 'seat_price',
         'form_key': 'seat_option',
@@ -120,7 +319,7 @@ PRODUCT_CONFIGS = {
         'list_keys': ('seat_name', 'seat_price')
     },
     'pegs': {
-        'df': 'DF_PEGS',
+        'table': 'pegs',
         'name_col': 'peg_name',
         'price_col': 'peg_price',
         'form_key': 'peg_option',
@@ -128,7 +327,7 @@ PRODUCT_CONFIGS = {
         'list_keys': ('peg_name', 'peg_price')
     },
     'lights': {
-        'df': 'DF_LIGHTS',
+        'table': 'lights',
         'name_col': 'light_name',
         'price_col': 'light_price',
         'form_key': 'light_option',
@@ -136,7 +335,7 @@ PRODUCT_CONFIGS = {
         'list_keys': ('light_name', 'light_price')
     },
     'brakerotors': {
-        'df': 'DF_BRAKEROTORS',
+        'table': 'brakerotors',
         'name_col': 'rotor_name',
         'price_col': 'rotor_price',
         'form_key': 'brakerotor_option',
@@ -144,7 +343,7 @@ PRODUCT_CONFIGS = {
         'list_keys': ('rotor_name', 'rotor_price')
     },
     'forks': {
-        'df': 'DF_FORKS',
+        'table': 'forks',
         'name_col': 'fork_name',
         'price_col': 'fork_price',
         'form_key': 'fork_option',
@@ -152,7 +351,7 @@ PRODUCT_CONFIGS = {
         'list_keys': ('fork_name', 'fork_price')
     },
     'grips': {
-        'df': 'DF_GRIPS',
+        'table': 'grips',
         'name_col': 'grip_name',
         'price_col': 'grip_price',
         'form_key': 'grip_option',
@@ -160,7 +359,7 @@ PRODUCT_CONFIGS = {
         'list_keys': ('grip_name', 'grip_price')
     },
     'batterybags': {
-        'df': 'DF_BATTERYBAGS',
+        'table': 'batterybags',
         'name_col': 'bag_name',
         'price_col': 'bag_price',
         'form_key': 'batterybag_option',
@@ -168,42 +367,38 @@ PRODUCT_CONFIGS = {
         'list_keys': ('bag_name', 'bag_price')
     },
     'frontplates': {
-        'df': 'DF_FRONTPLATE',
-        'name_col': 'plate_name',
-        'price_col': 'plate_price',
+        'table': 'frontplate',
+        'name_col': 'frontplate_name',
+        'price_col': 'frontplate_price',
         'form_key': 'frontplate_option',
         'selection_keys': ('frontplate_name', 'frontplate_price'),
-        'list_keys': ('plate_name', 'plate_price')
+        'list_keys': ('frontplate_name', 'frontplate_price')
     }
 }
 
 def build_product_list(product_type):
-    """Build a product list for the given product type."""
     config = PRODUCT_CONFIGS[product_type]
-    df = globals()[config['df']]
+    products = get_products_by_table(config['table'])
     product_list = []
     
-    for i in range(len(df)):
+    for product in products:
         item = {}
-        for key_name, col_name in zip(config['list_keys'], [config['name_col'], config['price_col']]):
-            item[key_name] = df.loc[i, col_name]
+        for key_name in config['list_keys']:
+            item[key_name] = product.get(config.get(f'{key_name}_col', key_name), '')
         
         # Add link if available
-        link_col = config.get('link_col')
-        if link_col and link_col in df.columns:
-            item['link'] = df.loc[i, link_col]
+        link_col = f"{config['name_col'].replace('_name', '')}_link"
+        if link_col in product:
+            item['link'] = product.get(link_col, '')
             
         product_list.append(item)
     
     return product_list
 
 def get_all_product_lists():
-    """Build all product lists for template rendering."""
     return {
         'brakes': build_product_list('brakes'),
-        'torque_arms': build_product_list('torque_arms'),
         'tires': build_product_list('tires'),
-        'surronthrottles': build_product_list('surronthrottles'),
         'seats': build_product_list('seats'),
         'pegs': build_product_list('pegs'),
         'lights': build_product_list('lights'),
@@ -215,16 +410,11 @@ def get_all_product_lists():
     }
 
 def get_preserved_selections(form):
-    """Extract all preserved product selections from form data."""
     selections = {
         'brake_name': form.get('brake_name'),
         'brake_price': form.get('brake_price'),
-        'torque_arm_name': form.get('torque_arm_name'),
-        'torque_arm_price': form.get('torque_arm_price'),
         'tire_name': form.get('tire_name'),
         'tire_price': form.get('tire_price'),
-        'surronthrottle_name': form.get('surronthrottle_name'),
-        'surronthrottle_price': form.get('surronthrottle_price'),
         'seat_name': form.get('seat_name'),
         'seat_price': form.get('seat_price'),
         'peg_name': form.get('peg_name'),
@@ -245,7 +435,6 @@ def get_preserved_selections(form):
     return selections
 
 def handle_product_selection(product_type):
-    """Generic handler for product selection submissions."""
     config = PRODUCT_CONFIGS[product_type]
     option = request.form.get(config['form_key'])
     
@@ -260,6 +449,8 @@ def handle_product_selection(product_type):
         'price': request.form.get('price') or '',
         'battery_name': request.form.get('battery_name') or '',
         'battery_price': request.form.get('battery_price') or '',
+        'battery_voltage': request.form.get('battery_voltage') or '',
+        'battery_bms': request.form.get('battery_bms') or '',
         'kit_name': request.form.get('kit_name') or '',
         'kit_price': request.form.get('kit_price') or '',
         'batteries': [],
@@ -280,13 +471,13 @@ def handle_product_selection(product_type):
     
     # Handle selection/deselection logic
     if option:
-        df = globals()[config['df']]
+        products = get_products_by_table(config['table'])
         try:
             idx = int(option) - 1
-            if 0 <= idx < len(df):
+            if 0 <= idx < len(products):
                 name_key, price_key = config['selection_keys']
                 previous_name = request.form.get(name_key)
-                new_name = df.loc[idx, config['name_col']]
+                new_name = products[idx].get(config['name_col'])
                 
                 # Toggle selection if same item clicked
                 if new_name == previous_name:
@@ -294,7 +485,7 @@ def handle_product_selection(product_type):
                     selections[price_key] = None
                 else:
                     selections[name_key] = new_name
-                    selections[price_key] = df.loc[idx, config['price_col']]
+                    selections[price_key] = products[idx].get(config['price_col'])
         except Exception:
             pass
     
@@ -305,7 +496,7 @@ def handle_product_selection(product_type):
 
 @app.route('/')
 def index():
-    # Get frame data for showcase (frames 1, 5, 8 = IDs 1, 5, 8)
+    # Get frame data for showcase from database
     frames = get_all_frames()
     showcase_frames = []
     
@@ -314,10 +505,10 @@ def index():
         if idx < len(frames):
             frame = frames[idx]
             showcase_frames.append({
-                'product_name': frame['product_name'],
-                'brand': frame['brand'],
-                'colour': frame['colour'],
-                'price': frame['product_price'],
+                'product_name': frame.get('product_name', ''),
+                'brand': frame.get('brand', ''),
+                'colour': frame.get('colour', ''),
+                'price': frame.get('product_price', ''),
                 'image': f'ProductImages/{image_name}'
             })
     
@@ -332,34 +523,36 @@ def create_page2():
     for i, frame in enumerate(db_frames):
         frames.append({
             'index': i + 1,
-            'product_name': frame['product_name'],
-            'brand': frame['brand'],
+            'product_name': frame.get('product_name', ''),
+            'brand': frame.get('brand', ''),
             'colour': frame.get('colour', ''),
             'price': frame.get('product_price', ''),
-            # Prefer the frame-only image (FrameN.png) as the default
-            'image': frame.get('image', f"ProductImages/Frame{i+1}.png")
+            'image': _normalise_frame_image(frame, i)
         })
 
+    # include every optionalâ€‘product list so the template can render all selectors
+    all_products = get_all_product_lists()
+
     return render_template('create-page2.html',
-                           image='',
+                           image='ProductImages/Frame1.png',  # Default to first frame image
                            product_name='',
                            brand='',
                            price='',
                            batteries=[],
                            kits=[],
-                           frames=frames)
+                           frames=frames,
+                           **all_products)
 
 
-# Additional GET routes to match the static-like links in templates
 @app.route('/create-page.html')
 def create_page_template():
-    # Pass frame data to template for tooltips
+    # Pass frame data from database to template for tooltips
     db_frames = get_all_frames()
     frames = []
     for frame in db_frames:
         frames.append({
-            'product_name': frame['product_name'],
-            'brand': frame['brand'],
+            'product_name': frame.get('product_name', ''),
+            'brand': frame.get('brand', ''),
             'colour': frame.get('colour', '').strip() if frame.get('colour') else '',
             'price': frame.get('product_price', '')
         })
@@ -368,47 +561,80 @@ def create_page_template():
 
 @app.route('/my-builds.html')
 def my_builds():
-    import json
-    builds_file = os.path.join(BASE_DIR, 'saved_builds.json')
-    builds = []
-    try:
-        with open(builds_file, 'r') as f:
-            builds = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        builds = []
+    user_id = _get_current_user_id()
+    user_email = _get_current_user_email()
+    builds = _filter_builds_for_user(_load_saved_builds(), user_id, user_email) if user_id or user_email else []
     
     return render_template('my-builds.html', builds=builds)
 
 
+@app.route('/auth/session', methods=['POST'])
+def sync_auth_session():
+    payload = request.get_json(silent=True) or {}
+    previous_user = _get_session_auth_user() or {}
+    previous_uid = str(previous_user.get('uid') or '').strip()
+    previous_email = str(previous_user.get('email') or '').strip().lower()
+
+    uid = str(payload.get('uid') or '').strip()
+    email = str(payload.get('email') or '').strip().lower()
+    display_name = str(payload.get('displayName') or '').strip()
+
+    if uid or email:
+        session['auth_user'] = {
+            'uid': uid,
+            'email': email,
+            'display_name': display_name
+        }
+        session.modified = True
+        return jsonify({
+            'ok': True,
+            'authenticated': True,
+            'uid': uid,
+            'email': email,
+            'changed': uid != previous_uid or email != previous_email
+        })
+
+    session.pop('auth_user', None)
+    session.modified = True
+    return jsonify({
+        'ok': True,
+        'authenticated': False,
+        'uid': '',
+        'email': '',
+        'changed': bool(previous_uid or previous_email)
+    })
+
+
 @app.route('/loadBuild/<int:build_index>', methods=['GET'])
 def loadBuild(build_index):
-    import json
-    builds_file = os.path.join(BASE_DIR, 'saved_builds.json')
     try:
-        with open(builds_file, 'r') as f:
-            builds = json.load(f)
-        
-        if 0 <= build_index < len(builds):
-            build = builds[build_index]
+        build, resolved_index, _ = _current_user_owns_build(build_index)
+        if build is not None:
             
             # Prepare data for rendering on create-page2.html
+            img = build['frame'].get('image', '')
+            # convert empty / missing local files (and any legacy absolute URLs)
+            # to a valid static-relative path.
             form_data = {
-                'image': build['frame'].get('image', ''),
+                'image': _normalise_image_path(img),
                 'product_name': build['frame'].get('name', ''),
                 'brand': build['frame'].get('brand', ''),
+                    'colour': build['frame'].get('colour', '') or '',
                 'price': build['frame'].get('price', ''),
                 'battery_name': build['battery'].get('name', ''),
                 'battery_price': build['battery'].get('price', ''),
                 'kit_name': build['kit'].get('name', ''),
-                'kit_price': build['kit'].get('price', '')
+                'kit_price': build['kit'].get('price', ''),
+                # include stored links so they persist
+                'frame_link': build['frame'].get('link', ''),
+                'battery_link': build['battery'].get('link', ''),
+                'kit_link': build['kit'].get('link', '')
             }
             
             # Add extras
             extras_mapping = [
-                ('torque_arms', 'torque_arm_name', 'torque_arm_price'),
                 ('brakes', 'brake_name', 'brake_price'),
                 ('tires', 'tire_name', 'tire_price'),
-                ('throttle', 'surronthrottle_name', 'surronthrottle_price'),
                 ('seat', 'seat_name', 'seat_price'),
                 ('pegs', 'peg_name', 'peg_price'),
                 ('lights', 'light_name', 'light_price'),
@@ -425,32 +651,40 @@ def loadBuild(build_index):
                     form_data[price_field] = build['extras'][extra_key].get('price', '')
             
             # Get available options for dropdowns
+            allowed = []
+            if build.get('battery') and build['battery'].get('name'):
+                batt_v = _extract_voltage(build['battery']['name'])
+                allowed = _allowed_kit_voltages(batt_v)
+
             kits = []
-            for i in range(len(DF_KITS)):
+            all_kits = get_all_kits()
+            for kit in all_kits:
+                kit_name = kit.get('kit_name', '')
+                kit_v = _extract_voltage(kit_name)
+                if allowed and kit_v not in allowed:
+                    continue
                 kits.append({
-                    'kit_name': DF_KITS.loc[i, 'kit_name'],
-                    'price': DF_KITS.loc[i, 'price'] if 'price' in DF_KITS.columns else ''
+                    'kit_name': kit_name,
+                    'price': kit.get('price', '')
                 })
             
             form_data['batteries'] = []
             form_data['kits'] = kits
-            form_data['editing_build_index'] = build_index
+            form_data['editing_build_index'] = resolved_index
             form_data['current_build_name'] = build.get('build_name', 'Unnamed Build')
             form_data['success_message'] = f"Loaded build: {build.get('build_name', 'Unnamed Build')}"
             
-            # Need to include all dropdown data
-            form_data['torque_arms'] = [{'name': DF_TORQUE_ARMS.loc[i, 'torque_arm_name'], 'price': DF_TORQUE_ARMS.loc[i, 'torque_arm_price']} for i in range(len(DF_TORQUE_ARMS))]
-            form_data['brakes'] = [{'brake_name': DF_BRAKES.loc[i, 'brake_name'], 'brake_price': DF_BRAKES.loc[i, 'brake_price']} for i in range(len(DF_BRAKES))]
-            form_data['tires'] = [{'tire_name': DF_TIRES.loc[i, 'tire_name'], 'tire_price': DF_TIRES.loc[i, 'tire_price']} for i in range(len(DF_TIRES))]
-            form_data['surronthrottles'] = [{'throttle_name': DF_SURRONTHROTTLE.loc[i, 'throttle_name'], 'throttle_price': DF_SURRONTHROTTLE.loc[i, 'throttle_price']} for i in range(len(DF_SURRONTHROTTLE))]
-            form_data['seats'] = [{'seat_name': DF_SEATS.loc[i, 'seat_name'], 'seat_price': DF_SEATS.loc[i, 'seat_price']} for i in range(len(DF_SEATS))]
-            form_data['pegs'] = [{'peg_name': DF_PEGS.loc[i, 'peg_name'], 'peg_price': DF_PEGS.loc[i, 'peg_price']} for i in range(len(DF_PEGS))]
-            form_data['lights'] = [{'light_name': DF_LIGHTS.loc[i, 'light_name'], 'light_price': DF_LIGHTS.loc[i, 'light_price']} for i in range(len(DF_LIGHTS))]
-            form_data['brakerotors'] = [{'rotor_name': DF_BRAKEROTORS.loc[i, 'rotor_name'], 'rotor_price': DF_BRAKEROTORS.loc[i, 'rotor_price']} for i in range(len(DF_BRAKEROTORS))]
-            form_data['forks'] = [{'fork_name': DF_FORKS.loc[i, 'fork_name'], 'fork_price': DF_FORKS.loc[i, 'fork_price']} for i in range(len(DF_FORKS))]
-            form_data['grips'] = [{'grip_name': DF_GRIPS.loc[i, 'grip_name'], 'grip_price': DF_GRIPS.loc[i, 'grip_price']} for i in range(len(DF_GRIPS))]
-            form_data['batterybags'] = [{'bag_name': DF_BATTERYBAGS.loc[i, 'bag_name'], 'bag_price': DF_BATTERYBAGS.loc[i, 'bag_price']} for i in range(len(DF_BATTERYBAGS))]
-            form_data['frontplates'] = [{'plate_name': DF_FRONTPLATE.loc[i, 'plate_name'], 'plate_price': DF_FRONTPLATE.loc[i, 'plate_price']} for i in range(len(DF_FRONTPLATE))]
+            # Include all dropdown data from database
+            form_data['brakes'] = [{'brake_name': b.get('brake_name'), 'brake_price': b.get('brake_price')} for b in get_products_by_table('brakes')]
+            form_data['tires'] = [{'tire_name': t.get('tire_name'), 'tire_price': t.get('tire_price'), 'tire_link': t.get('tire_link', '')} for t in get_products_by_table('tires')]
+            form_data['seats'] = [{'seat_name': s.get('seat_name'), 'seat_price': s.get('seat_price'), 'seat_link': s.get('seat_link', '')} for s in get_products_by_table('seats')]
+            form_data['pegs'] = [{'peg_name': p.get('peg_name'), 'peg_price': p.get('peg_price'), 'peg_link': p.get('peg_link', '')} for p in get_products_by_table('pegs')]
+            form_data['lights'] = [{'light_name': l.get('light_name'), 'light_price': l.get('light_price'), 'light_link': l.get('light_link', '')} for l in get_products_by_table('lights')]
+            form_data['brakerotors'] = [{'rotor_name': r.get('rotor_name'), 'rotor_price': r.get('rotor_price'), 'rotor_link': r.get('rotor_link', '')} for r in get_products_by_table('brakerotors')]
+            form_data['forks'] = [{'fork_name': f.get('fork_name'), 'fork_price': f.get('fork_price'), 'fork_link': f.get('fork_link', '')} for f in get_products_by_table('forks')]
+            form_data['grips'] = [{'grip_name': g.get('grip_name'), 'grip_price': g.get('grip_price'), 'grip_link': g.get('grip_link', '')} for g in get_products_by_table('grips')]
+            form_data['batterybags'] = [{'bag_name': b.get('bag_name'), 'bag_price': b.get('bag_price'), 'bag_link': b.get('bag_link', '')} for b in get_products_by_table('batterybags')]
+            form_data['frontplates'] = [{'plate_name': fp.get('frontplate_name'), 'plate_price': fp.get('frontplate_price'), 'plate_link': fp.get('plate_link', '')} for fp in get_products_by_table('frontplate')]
             
             return render_template('create-page2.html', **form_data)
     except (FileNotFoundError, json.JSONDecodeError):
@@ -461,8 +695,12 @@ def loadBuild(build_index):
 
 @app.route('/updateBuild/<int:build_index>', methods=['POST'])
 def updateBuild(build_index):
-    import json
     import datetime
+
+    if not _get_session_auth_user():
+        form_data = request.form.to_dict()
+        form_data['error_message'] = "Error: You must be logged in to update a saved build."
+        return render_template('create-page2.html', **form_data)
     
     # Get the build name from the form
     build_name = request.form.get('build_name', 'Unnamed Build')
@@ -479,143 +717,152 @@ def updateBuild(build_index):
     build_name = sanitize_input(build_name)
     
     # Load existing builds
-    builds_file = os.path.join(BASE_DIR, 'saved_builds.json')
-    try:
-        with open(builds_file, 'r') as f:
-            builds = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        builds = []
+    existing_builds = _load_saved_builds()
+    user_id = _get_current_user_id()
+    user_email = _get_current_user_email()
+    resolved_index = _resolve_owned_build_index(build_index, existing_builds, user_id, user_email)
+    if resolved_index is None:
+        return redirect('/my-builds.html')
     
     # Check for duplicate build name (excluding current build being updated)
-    for i, build in enumerate(builds):
-        if i != build_index and build.get('build_name', '').lower() == build_name.lower():
-            # Return error message
+    for i, build in enumerate(existing_builds):
+        if (
+            i != resolved_index and
+            _build_owned_by_user(build, user_id, user_email) and
+            build.get('build_name', '').lower() == build_name.lower()
+        ):
             form_data = request.form.to_dict()
             form_data['error_message'] = f"Error: Build name '{build_name}' is already in use. Please choose a different name."
-            form_data['editing_build_index'] = build_index
+            form_data['editing_build_index'] = resolved_index
             return render_template('create-page2.html', **form_data)
     
     # Collect all build data from form
     build_data = {
         'build_name': build_name,
         'timestamp': datetime.datetime.now().isoformat(),
+        'owner_id': user_id,
+        'owner_email': user_email,
         'frame': {
             'name': request.form.get('product_name', ''),
             'brand': request.form.get('brand', ''),
+            'colour': request.form.get('colour', ''),
             'price': request.form.get('price', ''),
-            'image': request.form.get('image', '')
+            'image': request.form.get('image', ''),
+            'link': ''
         },
         'battery': {
             'name': request.form.get('battery_name', ''),
-            'price': request.form.get('battery_price', '')
+            'price': request.form.get('battery_price', ''),
+            'link': ''
         },
         'kit': {
             'name': request.form.get('kit_name', ''),
-            'price': request.form.get('kit_price', '')
+            'price': request.form.get('kit_price', ''),
+            'link': ''
         },
         'extras': {}
     }
+
+    # Populate link fields from database lookups
+    frame_name = build_data['frame']['name']
+    frame_colour, frame_link = resolve_frame_details(
+        frame_name,
+        build_data['frame']['colour'],
+        build_data['frame'].get('link', '')
+    )
+    build_data['frame']['colour'] = frame_colour
+    build_data['frame']['link'] = frame_link
+
+    batt_name = build_data['battery']['name']
+    build_data['battery']['link'] = resolve_battery_link(
+        batt_name,
+        build_data['battery'].get('link', '')
+    )
+
+    kit_name = build_data['kit']['name']
+    build_data['kit']['link'] = resolve_kit_link(
+        kit_name,
+        build_data['kit'].get('link', '')
+    )
     
     # Add all optional extras if they exist
     extras_list = [
-        ('torque_arm_name', 'torque_arm_price', 'torque_arms'),
-        ('brake_name', 'brake_price', 'brakes'),
-        ('tire_name', 'tire_price', 'tires'),
-        ('surronthrottle_name', 'surronthrottle_price', 'throttle'),
-        ('seat_name', 'seat_price', 'seat'),
-        ('peg_name', 'peg_price', 'pegs'),
-        ('light_name', 'light_price', 'lights'),
-        ('brakerotor_name', 'brakerotor_price', 'brake_rotors'),
-        ('fork_name', 'fork_price', 'fork'),
-        ('grip_name', 'grip_price', 'grips'),
-        ('batterybag_name', 'batterybag_price', 'battery_bag'),
-        ('frontplate_name', 'frontplate_price', 'front_plate')
+        ('brake_name', 'brake_price', 'brakes', 'brake_link'),
+        ('tire_name', 'tire_price', 'tires', 'tire_link'),
+        ('seat_name', 'seat_price', 'seat', 'seat_link'),
+        ('peg_name', 'peg_price', 'pegs', 'peg_link'),
+        ('light_name', 'light_price', 'lights', 'light_link'),
+        ('brakerotor_name', 'brakerotor_price', 'brake_rotors', 'rotor_link'),
+        ('fork_name', 'fork_price', 'fork', 'fork_link'),
+        ('grip_name', 'grip_price', 'grips', 'grip_link'),
+        ('batterybag_name', 'batterybag_price', 'battery_bag', 'bag_link'),
+        ('frontplate_name', 'frontplate_price', 'front_plate', 'plate_link')
     ]
     
-    for name_key, price_key, label in extras_list:
+    for name_key, price_key, label, link_col in extras_list:
         name_val = request.form.get(name_key, '')
         price_val = request.form.get(price_key, '')
         if name_val:
-            build_data['extras'][label] = {'name': name_val, 'price': price_val}
+            link_val = resolve_extra_link(label, name_val)
+            build_data['extras'][label] = {'name': name_val, 'price': price_val, 'link': link_val}
     
-    # Update build in JSON file (builds already loaded for duplicate check)
-    if 0 <= build_index < len(builds):
-        builds[build_index] = build_data
-        
-        with open(builds_file, 'w') as f:
-            json.dump(builds, f, indent=2)
+    # Update build in JSON file
+    if 0 <= resolved_index < len(existing_builds):
+        existing_builds[resolved_index] = build_data
+        _write_saved_builds(existing_builds)
     
-    # Return to the same page with success message and preserve build name
+    # Return to the same page with success message
     form_data = request.form.to_dict()
     form_data['success_message'] = f"'{build_name}' updated successfully"
-    form_data['current_build_name'] = build_name  # Preserve the build name in input
+    form_data['current_build_name'] = build_name
     return render_template('create-page2.html', **form_data)
 
 
 @app.route('/deleteBuild/<int:build_index>', methods=['POST'])
 def deleteBuild(build_index):
-    import json
-    builds_file = os.path.join(BASE_DIR, 'saved_builds.json')
-    try:
-        with open(builds_file, 'r') as f:
-            builds = json.load(f)
-        
-        if 0 <= build_index < len(builds):
-            builds.pop(build_index)
-            
-            with open(builds_file, 'w') as f:
-                json.dump(builds, f, indent=2)
-    except (FileNotFoundError, json.JSONDecodeError):
-        pass
+    build, resolved_index, builds = _current_user_owns_build(build_index)
+    if build is not None and resolved_index is not None:
+        builds.pop(resolved_index)
+        _write_saved_builds(builds)
     
     return redirect('/my-builds.html')
 
 
 @app.route('/renameBuild/<int:build_index>', methods=['POST'])
 def renameBuild(build_index):
-    import json
     new_name = request.form.get('new_name', '').strip()
     
     if not new_name:
         return redirect('/my-builds.html')
-    
-    builds_file = os.path.join(BASE_DIR, 'saved_builds.json')
-    try:
-        with open(builds_file, 'r') as f:
-            builds = json.load(f)
-        
-        # Check for duplicate names (excluding current build)
-        for i, build in enumerate(builds):
-            if i != build_index and build.get('build_name', '').lower() == new_name.lower():
-                # Redirect back with error (we could pass a message but for simplicity just redirect)
-                return redirect('/my-builds.html')
-        
-        if 0 <= build_index < len(builds):
-            builds[build_index]['build_name'] = new_name
-            
-            with open(builds_file, 'w') as f:
-                json.dump(builds, f, indent=2)
-    except (FileNotFoundError, json.JSONDecodeError):
-        pass
+
+    builds = _load_saved_builds()
+    user_id = _get_current_user_id()
+    user_email = _get_current_user_email()
+    resolved_index = _resolve_owned_build_index(build_index, builds, user_id, user_email)
+    if resolved_index is None:
+        return redirect('/my-builds.html')
+
+    for i, build in enumerate(builds):
+        if (
+            i != resolved_index and
+            _build_owned_by_user(build, user_id, user_email) and
+            build.get('build_name', '').lower() == new_name.lower()
+        ):
+            return redirect('/my-builds.html')
+
+    builds[resolved_index]['build_name'] = new_name
+    _write_saved_builds(builds)
     
     return redirect('/my-builds.html')
 
 
 @app.route('/addBuildToCart/<int:build_index>', methods=['POST'])
 def addBuildToCart(build_index):
-    """Add a saved build to the shopping cart and redirect to cart page."""
-    import json
-    builds_file = os.path.join(BASE_DIR, 'saved_builds.json')
-    
-    # Check if this is a forced add (user confirmed duplicate)
     force_add = request.form.get('force_add', 'false') == 'true'
-    
+
     try:
-        with open(builds_file, 'r') as f:
-            builds = json.load(f)
-        
-        if 0 <= build_index < len(builds):
-            build = builds[build_index]
+        build, _, _ = _current_user_owns_build(build_index)
+        if build is not None:
             build_name = build.get('build_name', 'Unnamed Build')
             
             # Check if build already exists in cart (unless force_add is true)
@@ -623,39 +870,61 @@ def addBuildToCart(build_index):
                 cart = session.get('cart', [])
                 for item in cart:
                     if item.get('build_name', '').lower() == build_name.lower():
-                        # Build already in cart - return to my-builds with flag
                         return redirect(f'/my-builds.html?duplicate={build_index}')
             
             # Convert saved build to cart format
+            # Lookup missing links from database if not stored
+            frame_colour, frame_link = resolve_frame_details(
+                build['frame'].get('name', ''),
+                build['frame'].get('colour', ''),
+                build['frame'].get('link', '')
+            )
+
+            batt_link = resolve_battery_link(
+                build['battery'].get('name', ''),
+                build['battery'].get('link', '')
+            )
+
+            kit_link = resolve_kit_link(
+                build['kit'].get('name', ''),
+                build['kit'].get('link', '')
+            )
+
             cart_item = {
                 'build_name': build_name,
                 'frame': {
                     'name': build['frame'].get('name', ''),
                     'brand': build['frame'].get('brand', ''),
+                    'colour': frame_colour,
                     'price': build['frame'].get('price', ''),
                     'image': build['frame'].get('image', ''),
-                    'link': ''  # Could fetch from CSV if needed
+                    'link': frame_link
                 },
                 'battery': {
                     'name': build['battery'].get('name', ''),
                     'price': build['battery'].get('price', ''),
-                    'link': ''
+                    'link': batt_link
                 },
                 'kit': {
                     'name': build['kit'].get('name', ''),
                     'price': build['kit'].get('price', ''),
-                    'link': ''
+                    'link': kit_link
                 },
                 'extras': {}
             }
             
-            # Add extras from saved build
+            # Add extras from saved build (and lookup missing links)
             if 'extras' in build:
                 for extra_key, extra_data in build['extras'].items():
+                    name_val = extra_data.get('name', '')
+                    link_val = extra_data.get('link', '')
+                    # if no link stored, try resolve via database
+                    if not link_val and name_val:
+                        link_val = resolve_extra_link(extra_key, name_val)
                     cart_item['extras'][extra_key] = {
                         'name': extra_data.get('name', ''),
                         'price': extra_data.get('price', ''),
-                        'link': ''
+                        'link': link_val
                     }
             
             # Add to session cart
@@ -676,6 +945,14 @@ def addBuildToCart(build_index):
 def login_page():
     return render_template('login-page.html')
 
+@app.route('/reset-password.html')
+def reset_password():
+    return render_template('reset-password.html')
+
+@app.route('/test-email.html')
+def test_email():
+    return render_template('test-email.html')
+
 
 @app.route('/contact.html')
 def contact_page():
@@ -684,39 +961,14 @@ def contact_page():
 
 @app.route('/checkout.html')
 def checkout():
-    """Display checkout page with all cart items and purchase links."""
     cart_items = session.get('cart', [])
-    
-    # Calculate total price
-    total_price = 0
-    for item in cart_items:
-        try:
-            # Add frame price
-            if item.get('frame', {}).get('price'):
-                price_str = item['frame']['price'].replace('£', '').replace(',', '')
-                total_price += float(price_str)
-            
-            # Add battery price
-            if item.get('battery', {}).get('price'):
-                total_price += float(item['battery']['price'])
-            
-            # Add kit price
-            if item.get('kit', {}).get('price'):
-                total_price += float(item['kit']['price'])
-            
-            # Add extras prices
-            for extra_name, extra_data in item.get('extras', {}).items():
-                if extra_data.get('price'):
-                    total_price += float(extra_data['price'])
-        except (ValueError, TypeError):
-            pass
+    total_price = calculate_cart_total(cart_items)
     
     return render_template('checkout.html', cart_items=cart_items, total_price=total_price)
 
 
 @app.route('/completeCheckout', methods=['POST'])
 def completeCheckout():
-    """Complete the checkout process and clear the cart."""
     session['cart'] = []
     session.modified = True
     return render_template('shopping-cart.html', 
@@ -728,72 +980,25 @@ def completeCheckout():
 @app.route('/shopping-cart.html')
 def shopping_cart():
     cart_items = session.get('cart', [])
-    
-    # Calculate total price
-    total_price = 0
-    for item in cart_items:
-        try:
-            # Add frame price
-            if item.get('frame', {}).get('price'):
-                price_str = item['frame']['price'].replace('£', '').replace(',', '')
-                total_price += float(price_str)
-            
-            # Add battery price
-            if item.get('battery', {}).get('price'):
-                total_price += float(item['battery']['price'])
-            
-            # Add kit price
-            if item.get('kit', {}).get('price'):
-                total_price += float(item['kit']['price'])
-            
-            # Add extras prices
-            for extra_name, extra_data in item.get('extras', {}).items():
-                if extra_data.get('price'):
-                    total_price += float(extra_data['price'])
-        except (ValueError, TypeError):
-            pass
+    total_price = calculate_cart_total(cart_items)
     
     return render_template('shopping-cart.html', cart_items=cart_items, total_price=total_price)
 
 
 @app.route('/addToCart', methods=['POST'])
 def addToCart():
-    """Add current build to shopping cart."""
     # Get build name from form
     build_name = request.form.get('build_name', 'Unnamed Build')
-    
-    # Get frame data from CSV to include link
-    frame_image = request.form.get('image', '')
     frame_name = request.form.get('product_name', '')
     
-    # Try to find frame link from CSV
-    frame_link = ''
-    try:
-        frame_match = DF_FRAMES[DF_FRAMES['product_name'] == frame_name]
-        if not frame_match.empty and 'product_link' in DF_FRAMES.columns:
-            frame_link = frame_match.iloc[0].get('product_link', '')
-    except:
-        pass
+    frame_colour = request.form.get('colour', '')
+    frame_colour, frame_link = resolve_frame_details(frame_name, frame_colour)
     
-    # Get battery link from CSV
     battery_name = request.form.get('battery_name', '')
-    battery_link = ''
-    try:
-        battery_match = DF_BATTERIES[DF_BATTERIES['name'] == battery_name]
-        if not battery_match.empty and 'link' in DF_BATTERIES.columns:
-            battery_link = battery_match.iloc[0].get('link', '')
-    except:
-        pass
+    battery_link = resolve_battery_link(battery_name)
     
-    # Get kit link from CSV
     kit_name = request.form.get('kit_name', '')
-    kit_link = ''
-    try:
-        kit_match = DF_KITS[DF_KITS['kit_name'] == kit_name]
-        if not kit_match.empty and 'link' in DF_KITS.columns:
-            kit_link = kit_match.iloc[0].get('link', '')
-    except:
-        pass
+    kit_link = resolve_kit_link(kit_name)
     
     # Get all build data from form
     build_data = {
@@ -801,7 +1006,7 @@ def addToCart():
         'frame': {
             'name': request.form.get('product_name', ''),
             'brand': request.form.get('brand', ''),
-            'colour': request.form.get('colour', ''),
+            'colour': frame_colour,
             'price': request.form.get('price', ''),
             'image': request.form.get('image', ''),
             'link': frame_link
@@ -819,33 +1024,30 @@ def addToCart():
         'extras': {}
     }
     
-    # Add all optional extras with their links
+    # Add all optional extras with their links from database
     extras_list = [
-        ('torque_arm_name', 'torque_arm_price', 'Torque Arms', DF_TORQUE_ARMS, 'torque_arm_name', 'torque_arm_link'),
-        ('brake_name', 'brake_price', 'Brakes', DF_BRAKES, 'brake_name', 'brake_link'),
-        ('tire_name', 'tire_price', 'Tires', DF_TIRES, 'tire_name', 'tire_link'),
-        ('surronthrottle_name', 'surronthrottle_price', 'Throttle', DF_SURRONTHROTTLE, 'throttle_name', 'throttle_link'),
-        ('seat_name', 'seat_price', 'Seat', DF_SEATS, 'seat_name', 'seat_link'),
-        ('peg_name', 'peg_price', 'Pegs', DF_PEGS, 'peg_name', 'peg_link'),
-        ('light_name', 'light_price', 'Lights', DF_LIGHTS, 'light_name', 'light_link'),
-        ('brakerotor_name', 'brakerotor_price', 'Brake Rotors', DF_BRAKEROTORS, 'rotor_name', 'rotor_link'),
-        ('fork_name', 'fork_price', 'Fork', DF_FORKS, 'fork_name', 'fork_link'),
-        ('grip_name', 'grip_price', 'Grips', DF_GRIPS, 'grip_name', 'grip_link'),
-        ('batterybag_name', 'batterybag_price', 'Battery Bag', DF_BATTERYBAGS, 'bag_name', 'bag_link'),
-        ('frontplate_name', 'frontplate_price', 'Front Plate', DF_FRONTPLATE, 'plate_name', 'plate_link')
+        ('brake_name', 'brake_price', 'Brakes', 'brakes', 'brake_name', 'brake_link'),
+        ('tire_name', 'tire_price', 'Tires', 'tires', 'tire_name', 'tire_link'),
+        ('seat_name', 'seat_price', 'Seat', 'seats', 'seat_name', 'seat_link'),
+        ('peg_name', 'peg_price', 'Pegs', 'pegs', 'peg_name', 'peg_link'),
+        ('light_name', 'light_price', 'Lights', 'lights', 'light_name', 'light_link'),
+        ('brakerotor_name', 'brakerotor_price', 'Brake Rotors', 'brakerotors', 'rotor_name', 'rotor_link'),
+        ('fork_name', 'fork_price', 'Fork', 'forks', 'fork_name', 'fork_link'),
+        ('grip_name', 'grip_price', 'Grips', 'grips', 'grip_name', 'grip_link'),
+        ('batterybag_name', 'batterybag_price', 'Battery Bag', 'batterybags', 'bag_name', 'bag_link'),
+        ('frontplate_name', 'frontplate_price', 'Front Plate', 'frontplate', 'frontplate_name', 'plate_link')
     ]
     
-    for name_key, price_key, label, df, df_name_col, df_link_col in extras_list:
+    for name_key, price_key, label, table, db_name_col, db_link_col in extras_list:
         name_val = request.form.get(name_key, '')
         price_val = request.form.get(price_key, '')
         if name_val:
             link_val = ''
-            try:
-                match = df[df[df_name_col] == name_val]
-                if not match.empty and df_link_col in df.columns:
-                    link_val = match.iloc[0].get(df_link_col, '')
-            except:
-                pass
+            products = get_products_by_table(table)
+            for product in products:
+                if product.get(db_name_col) == name_val:
+                    link_val = product.get(db_link_col, '')
+                    break
             build_data['extras'][label] = {'name': name_val, 'price': price_val, 'link': link_val}
     
     # Add to session cart
@@ -855,16 +1057,15 @@ def addToCart():
     session['cart'].append(build_data)
     session.modified = True
     
-    # Return to the same page with success message and preserve build name
+    # Return to the same page with success message
     form_data = request.form.to_dict()
     form_data['success_message'] = 'Build added to cart!'
-    form_data['current_build_name'] = build_name  # Preserve the build name in input
+    form_data['current_build_name'] = build_name
     return render_template('create-page2.html', **form_data)
 
 
 @app.route('/removeFromCart/<int:index>', methods=['POST'])
 def removeFromCart(index):
-    """Remove item from cart by index."""
     cart = session.get('cart', [])
     if 0 <= index < len(cart):
         cart.pop(index)
@@ -875,7 +1076,6 @@ def removeFromCart(index):
 
 @app.route('/clearCart', methods=['POST'])
 def clearCart():
-    """Clear all items from cart."""
     session['cart'] = []
     session.modified = True
     return redirect('/shopping-cart.html')
@@ -883,7 +1083,6 @@ def clearCart():
 
 @app.route('/saveBuild', methods=['POST'])
 def saveBuild():
-    import json
     import datetime
     
     # Get the build name from the form
@@ -892,7 +1091,6 @@ def saveBuild():
     # Validate build name
     name_validation = validate_build_name(build_name)
     if not name_validation['valid']:
-        # Return error to template
         form_data = request.form.to_dict()
         form_data['error_message'] = f"Error: {name_validation['message']}"
         return render_template('create-page2.html', **form_data)
@@ -901,17 +1099,21 @@ def saveBuild():
     build_name = sanitize_input(build_name)
     
     # Check for duplicate build name
-    builds_file = os.path.join(BASE_DIR, 'saved_builds.json')
-    try:
-        with open(builds_file, 'r') as f:
-            existing_builds = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        existing_builds = []
+    if not _get_session_auth_user():
+        form_data = request.form.to_dict()
+        form_data['error_message'] = "Error: You must be logged in to save a build."
+        return render_template('create-page2.html', **form_data)
+
+    existing_builds = _load_saved_builds()
+    user_id = _get_current_user_id()
+    user_email = _get_current_user_email()
     
     # Check if build name already exists
     for build in existing_builds:
-        if build.get('build_name', '').lower() == build_name.lower():
-            # Return error message
+        if (
+            _build_owned_by_user(build, user_id, user_email) and
+            build.get('build_name', '').lower() == build_name.lower()
+        ):
             form_data = request.form.to_dict()
             form_data['error_message'] = f"Error: Build name '{build_name}' is already in use. Please choose a different name."
             return render_template('create-page2.html', **form_data)
@@ -920,85 +1122,87 @@ def saveBuild():
     build_data = {
         'build_name': build_name,
         'timestamp': datetime.datetime.now().isoformat(),
+        'owner_id': user_id,
+        'owner_email': user_email,
         'frame': {
             'name': request.form.get('product_name', ''),
             'brand': request.form.get('brand', ''),
+            'colour': request.form.get('colour', ''),
             'price': request.form.get('price', ''),
-            'image': request.form.get('image', '')
+            'image': request.form.get('image', ''),
+            'link': ''
         },
         'battery': {
             'name': request.form.get('battery_name', ''),
-            'price': request.form.get('battery_price', '')
+            'price': request.form.get('battery_price', ''),
+            'link': ''
         },
         'kit': {
             'name': request.form.get('kit_name', ''),
-            'price': request.form.get('kit_price', '')
+            'price': request.form.get('kit_price', ''),
+            'link': ''
         },
         'extras': {}
     }
+
+    # Automatically resolve purchase links using the database
+    frame_name = build_data['frame']['name']
+    frame_colour, frame_link = resolve_frame_details(
+        frame_name,
+        build_data['frame']['colour'],
+        build_data['frame'].get('link', '')
+    )
+    build_data['frame']['colour'] = frame_colour
+    build_data['frame']['link'] = frame_link
+
+    batt_name = build_data['battery']['name']
+    build_data['battery']['link'] = resolve_battery_link(
+        batt_name,
+        build_data['battery'].get('link', '')
+    )
+    
+    kit_name = build_data['kit']['name']
+    build_data['kit']['link'] = resolve_kit_link(
+        kit_name,
+        build_data['kit'].get('link', '')
+    )
     
     # Add all optional extras if they exist
     extras_list = [
-        ('torque_arm_name', 'torque_arm_price', 'torque_arms'),
-        ('brake_name', 'brake_price', 'brakes'),
-        ('tire_name', 'tire_price', 'tires'),
-        ('surronthrottle_name', 'surronthrottle_price', 'throttle'),
-        ('seat_name', 'seat_price', 'seat'),
-        ('peg_name', 'peg_price', 'pegs'),
-        ('light_name', 'light_price', 'lights'),
-        ('brakerotor_name', 'brakerotor_price', 'brake_rotors'),
-        ('fork_name', 'fork_price', 'fork'),
-        ('grip_name', 'grip_price', 'grips'),
-        ('batterybag_name', 'batterybag_price', 'battery_bag'),
-        ('frontplate_name', 'frontplate_price', 'front_plate')
+        ('brake_name', 'brake_price', 'brakes', 'brake_link'),
+        ('tire_name', 'tire_price', 'tires', 'tire_link'),
+        ('seat_name', 'seat_price', 'seat', 'seat_link'),
+        ('peg_name', 'peg_price', 'pegs', 'peg_link'),
+        ('light_name', 'light_price', 'lights', 'light_link'),
+        ('brakerotor_name', 'brakerotor_price', 'brake_rotors', 'rotor_link'),
+        ('fork_name', 'fork_price', 'fork', 'fork_link'),
+        ('grip_name', 'grip_price', 'grips', 'grip_link'),
+        ('batterybag_name', 'batterybag_price', 'battery_bag', 'bag_link'),
+        ('frontplate_name', 'frontplate_price', 'front_plate', 'plate_link')
     ]
     
-    for name_key, price_key, label in extras_list:
+    for name_key, price_key, label, link_col in extras_list:
         name_val = request.form.get(name_key, '')
         price_val = request.form.get(price_key, '')
         if name_val:
-            build_data['extras'][label] = {'name': name_val, 'price': price_val}
+            link_val = resolve_extra_link(label, name_val)
+            build_data['extras'][label] = {'name': name_val, 'price': price_val, 'link': link_val}
     
-    # Save to JSON file (builds already loaded for duplicate check)
+    # Save to JSON file
     existing_builds.append(build_data)
+    _write_saved_builds(existing_builds)
     
-    with open(builds_file, 'w') as f:
-        json.dump(existing_builds, f, indent=2)
-    
-    # Return to the same page with success message and preserve build name
+    # Return to the same page with success message
     form_data = request.form.to_dict()
     form_data['success_message'] = f"'{build_name}' saved to builds"
-    form_data['current_build_name'] = build_name  # Preserve the build name in input
+    form_data['current_build_name'] = build_name
     return render_template('create-page2.html', **form_data)
 
 
 @app.route('/index.html')
 def index_html():
-    # Get frame data for showcase (frames 1, 5, 8 = indices 0, 4, 7)
-    showcase_frames = [
-        {
-            'product_name': DF_FRAMES.loc[0, 'product_name'],
-            'brand': DF_FRAMES.loc[0, 'brand'],
-            'colour': DF_FRAMES.loc[0, 'colour'],
-            'price': DF_FRAMES.loc[0, 'product_price'],
-            'image': 'ProductImages/Frame1XX.png'
-        },
-        {
-            'product_name': DF_FRAMES.loc[4, 'product_name'],
-            'brand': DF_FRAMES.loc[4, 'brand'],
-            'colour': DF_FRAMES.loc[4, 'colour'],
-            'price': DF_FRAMES.loc[4, 'product_price'],
-            'image': 'ProductImages/Frame5XX.png'
-        },
-        {
-            'product_name': DF_FRAMES.loc[7, 'product_name'],
-            'brand': DF_FRAMES.loc[7, 'brand'],
-            'colour': DF_FRAMES.loc[7, 'colour'],
-            'price': DF_FRAMES.loc[7, 'product_price'],
-            'image': 'ProductImages/Frame8XX.png'
-        }
-    ]
-    return render_template('index.html', showcase_frames=showcase_frames)
+    # Keep /index.html and / behavior identical.
+    return index()
 
 
 @app.route('/submitFrame', methods=['POST'])
@@ -1008,21 +1212,31 @@ def submitFrame():
         return redirect('/create-page2')
 
     frame_index = int(option.replace('frame', '')) - 1
-    product_name = DF_FRAMES.loc[frame_index, 'product_name']
-    brand = DF_FRAMES.loc[frame_index, 'brand']
-    colour = DF_FRAMES.loc[frame_index, 'colour'] if 'colour' in DF_FRAMES.columns else ''
-    price = DF_FRAMES.loc[frame_index, 'product_price'] if 'product_price' in DF_FRAMES.columns else ''
-    # Use the frame-only image by default (FrameN.png) so initial view shows just the frame
-    image = DF_FRAMES.loc[frame_index].get('image', f"ProductImages/Frame{frame_index+1}.png")
+    all_frames = get_all_frames()
+    
+    if frame_index >= len(all_frames):
+        return redirect('/create-page2')
+    
+    frame = all_frames[frame_index]
+    product_name = frame.get('product_name', '')
+    brand = frame.get('brand', '')
+    colour = frame.get('colour', '')
+    price = frame.get('product_price', '')
+    # normalise the DB value so we never pass an empty or invalid string
+    image = _normalise_frame_image(frame, frame_index)
 
     # Build batteries list for selection
+    all_batteries = get_all_batteries()
     batteries = []
-    for i in range(len(DF_BATTERIES)):
+    for i, battery in enumerate(all_batteries):
         batteries.append({
             'ID': i + 1,
-            'name': DF_BATTERIES.loc[i, 'name'],
-            'price': DF_BATTERIES.loc[i, 'price'] if 'price' in DF_BATTERIES.columns else ''
+            'name': battery.get('name', ''),
+            'price': battery.get('price', '')
         })
+
+    # add other product lists so the "add extras" section is available immediately
+    all_products = get_all_product_lists()
 
     return render_template('create-page2.html',
                            image=image,
@@ -1033,7 +1247,8 @@ def submitFrame():
                            colour=colour,
                            price=price,
                            batteries=batteries,
-                           kits=[])
+                           kits=[],
+                           **all_products)
 
 
 @app.route('/submitBattery', methods=['POST'])
@@ -1041,45 +1256,59 @@ def submitBattery():
     option = request.form.get('option')
     if not option:
         return redirect('/create-page2')
-    # Accept either numeric option (battery ID) or 'batteryN' labels
+    
     try:
         battery_index = int(option.replace('battery', '')) - 1
     except Exception:
         battery_index = int(option) - 1
 
-    battery_name = DF_BATTERIES.loc[battery_index, 'name']
-    battery_price = DF_BATTERIES.loc[battery_index, 'price'] if 'price' in DF_BATTERIES.columns else ''
+    all_batteries = get_all_batteries()
+    if battery_index >= len(all_batteries):
+        return redirect('/create-page2')
+    
+    battery = all_batteries[battery_index]
+    battery_name = battery.get('name', '')
+    battery_price = battery.get('price', '')
+    battery_voltage = battery.get('voltage', '')
+    battery_bms = battery.get('bms_rating', '')
 
     # Preserve frame data passed as hidden fields
-    image = request.form.get('image') or ''
-    frame_with_battery_kit = request.form.get('frame_with_battery_kit') or ''
     product_name = request.form.get('product_name') or ''
     brand = request.form.get('brand') or ''
     colour = request.form.get('colour') or ''
     frame_price = request.form.get('price') or ''
 
+    # compute the â€œbatteryâ€ and â€œbattery+kitâ€ images using the helper;
+    # helper already ignores URLs and only returns the candidate if the
+    # file actually exists.
+    image = _normalise_image_path(request.form.get('image') or '')
+    frame_with_battery = _overlay_image(image, 1)
+    image = frame_with_battery
+    frame_with_battery_kit = _overlay_image(frame_with_battery, 1)
 
-    # Derive a frame-with-battery image name from the base frame image
-    frame_with_battery = image
-    if image and image.lower().endswith('.png'):
-        base, ext = os.path.splitext(image)
-        frame_with_battery = f"{base}X{ext}"
+    # Build kits list filtered by battery voltage
+    battery_voltage = battery.get('voltage', '')
+    batt_v = _extract_voltage(battery_voltage)
+    allowed = _allowed_kit_voltages(batt_v)
 
-    # Also populate frame_with_battery_kit (used by the kit selection form) with the
-    # current frame+battery image so the next step can derive the kit overlay.
-    frame_with_battery_kit = frame_with_battery
-
-    # Build kits list for next selection
+    all_kits = get_all_kits()
     kits = []
-    for i in range(len(DF_KITS)):
+    for i, kit in enumerate(all_kits):
+        kit_name = kit.get('kit_name', '')
+        kit_v = _extract_voltage(kit_name)
+        if allowed and kit_v not in allowed:
+            continue
         kits.append({
             'id': i + 1,
-            'kit_name': DF_KITS.loc[i, 'kit_name'],
-            'price': DF_KITS.loc[i, 'price'] if 'price' in DF_KITS.columns else ''
+            'kit_name': kit_name,
+            'price': kit.get('price', '')
         })
 
+    # again supply full product lists for the extras section
+    all_products = get_all_product_lists()
+
     return render_template('create-page2.html',
-                           image=frame_with_battery,
+                           image=image,
                            frame_with_battery=frame_with_battery,
                            frame_with_battery_kit=frame_with_battery_kit,
                            product_name=product_name,
@@ -1088,9 +1317,12 @@ def submitBattery():
                            price=frame_price,
                            battery_name=battery_name,
                            battery_price=battery_price,
+                           battery_voltage=battery_voltage,
+                           battery_bms=battery_bms,
                            battery_index=battery_index + 1,
                            batteries=[],
-                           kits=kits)
+                           kits=kits,
+                           **all_products)
 
 
 @app.route('/submitKit', methods=['POST'])
@@ -1100,10 +1332,16 @@ def submitKit():
         return redirect('/create-page2')
 
     kit_index = int(option.replace('kit', '')) - 1
-    kit_name = DF_KITS.loc[kit_index, 'kit_name']
-    kit_price = DF_KITS.loc[kit_index, 'price'] if 'price' in DF_KITS.columns else ''
+    all_kits = get_all_kits()
+    
+    if kit_index >= len(all_kits):
+        return redirect('/create-page2')
+    
+    kit = all_kits[kit_index]
+    kit_name = kit.get('kit_name', '')
+    kit_price = kit.get('price', '')
 
-    # Preserve hidden frame/battery data (this is the frame-with-battery image)
+    # Preserve hidden frame/battery data
     frame_with_battery = request.form.get('frame_with_battery_kit') or ''
     product_name = request.form.get('product_name') or ''
     brand = request.form.get('brand') or ''
@@ -1111,122 +1349,28 @@ def submitKit():
     frame_price = request.form.get('price') or ''
     battery_name = request.form.get('battery_name') or ''
     battery_price = request.form.get('battery_price') or ''
+    battery_voltage = request.form.get('battery_voltage') or ''
+    battery_bms = request.form.get('battery_bms') or ''
 
-    # Derive a frame-with-battery+kit image by appending an extra 'X' before the extension
-    frame_with_battery_kit_image = frame_with_battery
-    if frame_with_battery and frame_with_battery.lower().endswith('.png'):
-        base, ext = os.path.splitext(frame_with_battery)
-        frame_with_battery_kit_image = f"{base}X{ext}"
+    # Derive a frame-with-battery+kit image
+    image = _normalise_image_path(request.form.get('image') or '')
+    frame_with_battery_kit_image = _overlay_image(image, 1)
+    image = frame_with_battery_kit_image
 
-    # Build brakes list to show Optional Extras section
-    brakes = []
-    for i in range(len(DF_BRAKES)):
-        brakes.append({
-            'brake_name': DF_BRAKES.loc[i, 'brake_name'],
-            'brake_price': DF_BRAKES.loc[i, 'brake_price'],
-        })
-
-    # Build torque arms list as well so the Optional Extras can render them like brakes
-    torque_arms = []
-    for i in range(len(DF_TORQUE_ARMS)):
-        torque_arms.append({
-            'name': DF_TORQUE_ARMS.loc[i, 'torque_arm_name'],
-            'price': DF_TORQUE_ARMS.loc[i, 'torque_arm_price'],
-            'link': DF_TORQUE_ARMS.loc[i].get('torque_arm_link', '') if 'torque_arm_link' in DF_TORQUE_ARMS.columns else ''
-        })
-
-    # Build tires list for Optional Extras
-    tires = []
-    for i in range(len(DF_TIRES)):
-        tires.append({
-            'tire_name': DF_TIRES.loc[i, 'tire_name'],
-            'tire_price': DF_TIRES.loc[i, 'tire_price'],
-            'tire_link': DF_TIRES.loc[i].get('tire_link', '') if 'tire_link' in DF_TIRES.columns else ''
-        })
-
-    # Build surronthrottle list for Optional Extras
-    surronthrottles = []
-    for i in range(len(DF_SURRONTHROTTLE)):
-        surronthrottles.append({
-            'throttle_name': DF_SURRONTHROTTLE.loc[i, 'throttle_name'],
-            'throttle_price': DF_SURRONTHROTTLE.loc[i, 'throttle_price'],
-            'throttle_link': DF_SURRONTHROTTLE.loc[i].get('throttle_link', '') if 'throttle_link' in DF_SURRONTHROTTLE.columns else ''
-        })
-
-    # Build seats list for Optional Extras
-    seats = []
-    for i in range(len(DF_SEATS)):
-        seats.append({
-            'seat_name': DF_SEATS.loc[i, 'seat_name'],
-            'seat_price': DF_SEATS.loc[i, 'seat_price'],
-            'seat_link': DF_SEATS.loc[i].get('seat_link', '') if 'seat_link' in DF_SEATS.columns else ''
-        })
-
-    # Build pegs list for Optional Extras
-    pegs = []
-    for i in range(len(DF_PEGS)):
-        pegs.append({
-            'peg_name': DF_PEGS.loc[i, 'peg_name'],
-            'peg_price': DF_PEGS.loc[i, 'peg_price'],
-            'peg_link': DF_PEGS.loc[i].get('peg_link', '') if 'peg_link' in DF_PEGS.columns else ''
-        })
-
-    # Build lights list for Optional Extras
-    lights = []
-    for i in range(len(DF_LIGHTS)):
-        lights.append({
-            'light_name': DF_LIGHTS.loc[i, 'light_name'],
-            'light_price': DF_LIGHTS.loc[i, 'light_price'],
-            'light_link': DF_LIGHTS.loc[i].get('light_link', '') if 'light_link' in DF_LIGHTS.columns else ''
-        })
-
-    # Build brakerotors list for Optional Extras
-    brakerotors = []
-    for i in range(len(DF_BRAKEROTORS)):
-        brakerotors.append({
-            'rotor_name': DF_BRAKEROTORS.loc[i, 'rotor_name'],
-            'rotor_price': DF_BRAKEROTORS.loc[i, 'rotor_price'],
-            'rotor_link': DF_BRAKEROTORS.loc[i].get('rotor_link', '') if 'rotor_link' in DF_BRAKEROTORS.columns else ''
-        })
-
-    # Build forks list for Optional Extras
-    forks = []
-    for i in range(len(DF_FORKS)):
-        forks.append({
-            'fork_name': DF_FORKS.loc[i, 'fork_name'],
-            'fork_price': DF_FORKS.loc[i, 'fork_price'],
-            'fork_link': DF_FORKS.loc[i].get('fork_link', '') if 'fork_link' in DF_FORKS.columns else ''
-        })
-
-    # Build grips list for Optional Extras
-    grips = []
-    for i in range(len(DF_GRIPS)):
-        grips.append({
-            'grip_name': DF_GRIPS.loc[i, 'grip_name'],
-            'grip_price': DF_GRIPS.loc[i, 'grip_price'],
-            'grip_link': DF_GRIPS.loc[i].get('grip_link', '') if 'grip_link' in DF_GRIPS.columns else ''
-        })
-
-    # Build batterybags list for Optional Extras
-    batterybags = []
-    for i in range(len(DF_BATTERYBAGS)):
-        batterybags.append({
-            'bag_name': DF_BATTERYBAGS.loc[i, 'bag_name'],
-            'bag_price': DF_BATTERYBAGS.loc[i, 'bag_price'],
-            'bag_link': DF_BATTERYBAGS.loc[i].get('bag_link', '') if 'bag_link' in DF_BATTERYBAGS.columns else ''
-        })
-
-    # Build frontplate list for Optional Extras
-    frontplates = []
-    for i in range(len(DF_FRONTPLATE)):
-        frontplates.append({
-            'plate_name': DF_FRONTPLATE.loc[i, 'plate_name'],
-            'plate_price': DF_FRONTPLATE.loc[i, 'plate_price'],
-            'plate_link': DF_FRONTPLATE.loc[i].get('plate_link', '') if 'plate_link' in DF_FRONTPLATE.columns else ''
-        })
+    # Get products from database for optional extras sections
+    brakes = [{'brake_name': b.get('brake_name'), 'brake_price': b.get('brake_price')} for b in get_products_by_table('brakes')]
+    tires = [{'tire_name': t.get('tire_name'), 'tire_price': t.get('tire_price'), 'tire_link': t.get('tire_link', '')} for t in get_products_by_table('tires')]
+    seats = [{'seat_name': s.get('seat_name'), 'seat_price': s.get('seat_price'), 'seat_link': s.get('seat_link', '')} for s in get_products_by_table('seats')]
+    pegs = [{'peg_name': p.get('peg_name'), 'peg_price': p.get('peg_price'), 'peg_link': p.get('peg_link', '')} for p in get_products_by_table('pegs')]
+    lights = [{'light_name': l.get('light_name'), 'light_price': l.get('light_price'), 'light_link': l.get('light_link', '')} for l in get_products_by_table('lights')]
+    brakerotors = [{'rotor_name': r.get('rotor_name'), 'rotor_price': r.get('rotor_price'), 'rotor_link': r.get('rotor_link', '')} for r in get_products_by_table('brakerotors')]
+    forks = [{'fork_name': f.get('fork_name'), 'fork_price': f.get('fork_price'), 'fork_link': f.get('fork_link', '')} for f in get_products_by_table('forks')]
+    grips = [{'grip_name': g.get('grip_name'), 'grip_price': g.get('grip_price'), 'grip_link': g.get('grip_link', '')} for g in get_products_by_table('grips')]
+    batterybags = [{'bag_name': b.get('bag_name'), 'bag_price': b.get('bag_price'), 'bag_link': b.get('bag_link', '')} for b in get_products_by_table('batterybags')]
+    frontplates = [{'plate_name': fp.get('frontplate_name'), 'plate_price': fp.get('frontplate_price'), 'plate_link': fp.get('plate_link', '')} for fp in get_products_by_table('frontplate')]
 
     return render_template('create-page2.html',
-                           image=frame_with_battery_kit_image,
+                           image=image,
                            frame_with_battery=frame_with_battery,
                            frame_with_battery_kit=frame_with_battery_kit_image,
                            kit_name=kit_name,
@@ -1237,12 +1381,12 @@ def submitKit():
                            price=frame_price,
                            battery_name=battery_name,
                            battery_price=battery_price,
+                           battery_voltage=battery_voltage,
+                           battery_bms=battery_bms,
                            kits=[],
                            batteries=[],
                            brakes=brakes,
-                           torque_arms=torque_arms,
                            tires=tires,
-                           surronthrottles=surronthrottles,
                            seats=seats,
                            pegs=pegs,
                            lights=lights,
@@ -1252,10 +1396,6 @@ def submitKit():
                            batterybags=batterybags,
                            frontplates=frontplates)
 
-
-@app.route('/submitTorqueArms', methods=['POST'])
-def submitTorqueArms():
-    return handle_product_selection('torque_arms')
 
 @app.route('/submitBrakes', methods=['POST'])
 def submitBrakes():
@@ -1272,10 +1412,6 @@ def submitBrakeRotors():
 @app.route('/submitForks', methods=['POST'])
 def submitForks():
     return handle_product_selection('forks')
-
-@app.route('/submitSurronThrottle', methods=['POST'])
-def submitSurronThrottle():
-    return handle_product_selection('surronthrottles')
 
 @app.route('/submitSeats', methods=['POST'])
 def submitSeats():
@@ -1302,14 +1438,8 @@ def submitFrontPlate():
     return handle_product_selection('frontplates')
 
 
-# New algorithm-based routes for enhanced functionality
-
 @app.route('/api/search', methods=['GET'])
 def search_api():
-    """
-    Search endpoint using search algorithm
-    Query params: q (search term), category (frames/batteries/kits)
-    """
     query = request.args.get('q', '')
     category = request.args.get('category', 'frames')
     
@@ -1320,7 +1450,7 @@ def search_api():
     
     sanitized_query = validation['sanitized']
     
-    # Get products based on category
+    # Get products from database based on category
     if category == 'frames':
         products = get_all_frames()
         search_fields = ['product_name', 'brand', 'colour']
@@ -1346,17 +1476,13 @@ def search_api():
 
 @app.route('/api/filter', methods=['GET'])
 def filter_api():
-    """
-    Filter endpoint using price range algorithm
-    Query params: category, min_price, max_price, sort_by, order
-    """
     category = request.args.get('category', 'frames')
     min_price = request.args.get('min_price', type=float)
     max_price = request.args.get('max_price', type=float)
     sort_by = request.args.get('sort_by', 'price')
     order = request.args.get('order', 'asc')
     
-    # Get products
+    # Get products from database
     if category == 'frames':
         products = get_all_frames()
         price_field = 'product_price'
@@ -1391,10 +1517,6 @@ def filter_api():
 
 @app.route('/api/compatibility', methods=['POST'])
 def check_compatibility():
-    """
-    Compatibility checking endpoint
-    Uses voltage matching algorithm to validate battery-kit compatibility
-    """
     data = request.json
     battery_id = data.get('battery_id')
     kit_id = data.get('kit_id')
@@ -1402,12 +1524,9 @@ def check_compatibility():
     if not battery_id or not kit_id:
         return jsonify({'error': 'Battery and kit IDs required'}), 400
     
-    # Get battery and kit data
-    batteries = get_all_batteries()
-    kits = get_all_kits()
-    
-    battery = next((b for b in batteries if str(b.get('product_id')) == str(battery_id)), None)
-    kit = next((k for k in kits if str(k.get('product_id')) == str(kit_id)), None)
+    # Get battery and kit from database
+    battery = get_battery_by_id(battery_id)
+    kit = get_kit_by_id(kit_id)
     
     if not battery or not kit:
         return jsonify({'error': 'Battery or kit not found'}), 404
@@ -1432,23 +1551,18 @@ def check_compatibility():
 
 @app.route('/api/recommend', methods=['POST'])
 def recommend_kits():
-    """
-    Recommendation endpoint
-    Uses voltage matching to suggest compatible kits for selected battery
-    """
     data = request.json
     battery_id = data.get('battery_id')
     
     if not battery_id:
         return jsonify({'error': 'Battery ID required'}), 400
     
-    batteries = get_all_batteries()
-    kits = get_all_kits()
-    
-    battery = next((b for b in batteries if str(b.get('product_id')) == str(battery_id)), None)
+    battery = get_battery_by_id(battery_id)
     
     if not battery:
         return jsonify({'error': 'Battery not found'}), 404
+    
+    kits = get_all_kits()
     
     # Run recommendation algorithm
     recommended = recommend_compatible_kits(battery, kits)
@@ -1466,9 +1580,6 @@ def recommend_kits():
 
 @app.route('/api/calculate-price', methods=['POST'])
 def calculate_price_api():
-    """
-    Price calculation endpoint with validation
-    """
     data = request.json
     
     result = calculate_build_price(

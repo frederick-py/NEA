@@ -51,7 +51,7 @@ body{
   cursor:pointer
 }
 
-/* Custom Modal Styles */
+/* Modal */
 .modal-overlay {
   display: none;
   position: fixed;
@@ -184,7 +184,7 @@ body{
               <div style="margin-bottom: 15px;">
                 <h3 style="text-align: left; color: #ffdd00;">🔋 BATTERY</h3>
                 <p style="margin: 5px 0;">{{ item.battery.name }}</p>
-                <p style="margin: 5px 0; color: #ff0084; font-weight: bold; font-family: 'Bebas Neue', sans-serif;">£{{ item.battery.price }}</p>
+                <p style="margin: 5px 0; color: #ff0084; font-weight: bold; font-family: 'Bebas Neue', sans-serif;">{{ item.battery.price }}</p>
               </div>
               {% endif %}
               

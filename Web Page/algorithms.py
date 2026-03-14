@@ -1,21 +1,4 @@
-"""
-Algorithms module for e-bike configurator
-Contains search, filter, sort, and compatibility checking algorithms
-"""
-
 def search_products(products, search_term, search_fields):
-    """
-    Search algorithm: filters products based on search term
-    Uses case-insensitive substring matching across multiple fields
-    
-    Args:
-        products: List of product dictionaries
-        search_term: String to search for
-        search_fields: List of field names to search in
-    
-    Returns:
-        List of matching products
-    """
     if not search_term:
         return products
     
@@ -27,25 +10,12 @@ def search_products(products, search_term, search_fields):
             field_value = str(product.get(field, '')).lower()
             if search_term in field_value:
                 results.append(product)
-                break  # Don't add same product twice
+                break  # Doesnt add same product twice
     
     return results
 
 
 def filter_by_price_range(products, min_price=None, max_price=None, price_field='price'):
-    """
-    Filter algorithm: returns products within price range
-    Handles £ symbol and converts to float for comparison
-    
-    Args:
-        products: List of product dictionaries
-        min_price: Minimum price (float or None)
-        max_price: Maximum price (float or None)
-        price_field: Name of the price field
-    
-    Returns:
-        List of products within price range
-    """
     if min_price is None and max_price is None:
         return products
     
@@ -72,19 +42,6 @@ def filter_by_price_range(products, min_price=None, max_price=None, price_field=
 
 
 def sort_products(products, sort_by='price', reverse=False, price_field='price'):
-    """
-    Sorting algorithm: sorts products by specified field
-    Uses Python's built-in Timsort (hybrid merge/insertion sort)
-    
-    Args:
-        products: List of product dictionaries
-        sort_by: Field name to sort by
-        reverse: True for descending, False for ascending
-        price_field: Name of price field (for special handling)
-    
-    Returns:
-        Sorted list of products
-    """
     if not products:
         return products
     
@@ -98,7 +55,7 @@ def sort_products(products, sort_by='price', reverse=False, price_field='price')
             except (ValueError, AttributeError):
                 return 0
         
-        # For strings, convert to lowercase for case-insensitive sorting
+        # For strings, convert to lowercase for case insensitive sorting
         if isinstance(value, str):
             return value.lower()
         
@@ -108,61 +65,64 @@ def sort_products(products, sort_by='price', reverse=False, price_field='price')
 
 
 def check_battery_kit_compatibility(battery, kit):
-    """
-    Compatibility checking algorithm: validates battery and kit voltage match
-    Critical for e-bike safety - mismatched voltage can damage components
-    
-    Args:
-        battery: Battery dictionary with 'voltage' field
-        kit: Kit dictionary with 'voltage' field
-    
-    Returns:
-        dict with 'compatible' (bool) and 'message' (str)
-    """
     if not battery or not kit:
         return {'compatible': True, 'message': ''}
     
-    battery_voltage = str(battery.get('voltage', '')).strip().upper()
-    kit_voltage = str(kit.get('voltage', '')).strip().upper()
-    
-    if not battery_voltage or not kit_voltage:
+    # helper functions inside the top level module
+
+
+def _extract_voltage(text):
+    if not text:
+        return ''
+    import re
+    m = re.search(r"(\d{2,3})\s*[Vv]", str(text))
+    return m.group(1) if m else ''
+
+
+def _allowed_kit_voltages(battery_v):
+    if not battery_v:
+        return []
+    if battery_v == '72':
+        return ['72']
+    if battery_v == '52':
+        return ['52']
+    if battery_v == '48':
+        return ['48', '52', '72']
+    # fall back to exact match
+    return [battery_v]
+
+
+def check_battery_kit_compatibility(battery, kit):
+    if not battery or not kit:
+        return {'compatible': True, 'message': ''}
+
+    # extract voltages from whichever field exists
+    battery_voltage = battery.get('voltage') or battery.get('name', '')
+    kit_voltage = kit.get('voltage') or kit.get('kit_name', '')
+
+    battery_v = _extract_voltage(battery_voltage)
+    kit_v = _extract_voltage(kit_voltage)
+
+    if not battery_v or not kit_v:
         return {'compatible': True, 'message': 'Voltage information unavailable'}
-    
-    # Extract numeric voltage (e.g., "48V" -> "48")
-    battery_v = ''.join(filter(str.isdigit, battery_voltage))
-    kit_v = ''.join(filter(str.isdigit, kit_voltage))
-    
-    if battery_v and kit_v:
-        if battery_v == kit_v:
-            return {
-                'compatible': True, 
-                'message': f'✓ Compatible: Both {battery_v}V'
-            }
-        else:
-            return {
-                'compatible': False,
-                'message': f'⚠ Warning: Voltage mismatch! Battery: {battery_v}V, Kit: {kit_v}V'
-            }
-    
-    return {'compatible': True, 'message': ''}
+
+    allowed = _allowed_kit_voltages(battery_v)
+    if kit_v in allowed:
+        # exact/allowed match
+        return {
+            'compatible': True,
+            'message': f'Compatible: Battery {battery_v}V / Kit {kit_v}V'
+        }
+    else:
+        return {
+            'compatible': False,
+            'message': f'Warning: Voltage mismatch! Battery: {battery_v}V, Kit: {kit_v}V'
+        }
+
 
 
 def calculate_build_price(frame_price, battery_price, kit_price, extras_prices):
-    """
-    Price calculation algorithm with validation
-    Ensures all prices are valid numbers and calculates total
-    
-    Args:
-        frame_price: Frame price string (may include £)
-        battery_price: Battery price string
-        kit_price: Kit price string
-        extras_prices: List of extra component price strings
-    
-    Returns:
-        dict with 'total' (float), 'subtotals' (dict), 'errors' (list)
-    """
     def parse_price(price_str, item_name):
-        """Helper to parse price string to float"""
         try:
             return float(str(price_str).replace('£', '').strip())
         except (ValueError, AttributeError, TypeError):
@@ -210,17 +170,6 @@ def calculate_build_price(frame_price, battery_price, kit_price, extras_prices):
 
 
 def validate_product_data(product_dict, required_fields):
-    """
-    Validation algorithm: checks if product has all required fields
-    Returns detailed validation results
-    
-    Args:
-        product_dict: Dictionary of product data
-        required_fields: List of required field names
-    
-    Returns:
-        dict with 'valid' (bool), 'missing_fields' (list), 'empty_fields' (list)
-    """
     missing_fields = []
     empty_fields = []
     
@@ -238,34 +187,23 @@ def validate_product_data(product_dict, required_fields):
 
 
 def recommend_compatible_kits(battery, all_kits):
-    """
-    Recommendation algorithm: suggests compatible kits for selected battery
-    Uses voltage matching to filter options
-    
-    Args:
-        battery: Selected battery dictionary
-        all_kits: List of all available kits
-    
-    Returns:
-        List of compatible kits sorted by price
-    """
     if not battery or not all_kits:
         return all_kits
-    
-    battery_voltage = str(battery.get('voltage', '')).strip().upper()
-    battery_v = ''.join(filter(str.isdigit, battery_voltage))
-    
+
+    battery_voltage = battery.get('voltage') or battery.get('name', '')
+    battery_v = _extract_voltage(battery_voltage)
+
     if not battery_v:
         return all_kits
-    
+
+    allowed = _allowed_kit_voltages(battery_v)
     compatible = []
-    
+
     for kit in all_kits:
-        kit_voltage = str(kit.get('voltage', '')).strip().upper()
-        kit_v = ''.join(filter(str.isdigit, kit_voltage))
-        
-        if kit_v == battery_v:
+        # kits coming from DB may not include a 'voltage' field so fall back to name
+        kit_voltage = kit.get('voltage') or kit.get('kit_name', '')
+        kit_v = _extract_voltage(kit_voltage)
+        if kit_v in allowed:
             compatible.append(kit)
-    
-    # Sort by price (ascending)
+
     return sort_products(compatible, sort_by='price', reverse=False)

@@ -85,8 +85,101 @@ body{
 .Frame{
   display: inline-block;
   display: block;
-  position:absolute;left:   500px;
+  position: absolute;
+  left: 65%;
+  transform: translateX(-50%);
   width: 50%; 
+}
+
+/* Login Modal Styles */
+.login-modal {
+  display: none;
+  position: fixed;
+  z-index: 10000;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.8);
+  align-items: center;
+  justify-content: center;
+}
+
+.login-modal-content {
+  background: linear-gradient(135deg, #2a2a2a 0%, #1a1a1a 100%);
+  border: 3px solid #ffdd00;
+  border-radius: 15px;
+  padding: 40px;
+  width: 90%;
+  max-width: 500px;
+  text-align: center;
+  position: relative;
+  box-shadow: 0 10px 40px rgba(255, 0, 132, 0.5);
+}
+
+.login-modal-close {
+  position: absolute;
+  top: 15px;
+  right: 20px;
+  font-size: 35px;
+  font-weight: bold;
+  color: #ffdd00;
+  cursor: pointer;
+  background: none;
+  border: none;
+  transition: transform 0.2s, color 0.2s;
+}
+
+.login-modal-close:hover {
+  color: #ff0084;
+  transform: scale(1.2);
+}
+
+.login-modal h2 {
+  color: #ffdd00;
+  font-size: 40px;
+  margin-bottom: 20px;
+  font-family: 'Bebas Neue', sans-serif;
+}
+
+.login-modal p {
+  color: white;
+  font-size: 20px;
+  margin: 20px 0;
+  font-family: 'Bebas Neue', sans-serif;
+  letter-spacing: 1px;
+}
+
+.login-modal-buttons {
+  display: flex;
+  gap: 15px;
+  justify-content: center;
+  margin-top: 30px;
+}
+
+.login-modal-btn {
+  padding: 12px 30px;
+  border: none;
+  border-radius: 8px;
+  font-family: 'Bebas Neue', sans-serif;
+  font-size: 20px;
+  cursor: pointer;
+  transition: transform 0.2s;
+  letter-spacing: 1px;
+}
+
+.login-modal-btn:hover {
+  transform: scale(1.05);
+}
+
+.login-modal-btn-login {
+  background: linear-gradient(90deg, #ff0084 0%, #ffdd00 100%);
+  color: white;
+}
+
+.login-modal-btn-cancel {
+  background-color: #666;
+  color: white;
 }
 
 /* Loading screen styles */
@@ -154,7 +247,7 @@ body{
     z-index: 999;
   }
 
-  /* Kit option styling - match page background */
+  /* Kit option styling */
   .kit-option{ 
     width: 350px;
     margin: 8px 0;
@@ -181,7 +274,7 @@ body{
     font-family: 'Bebas Neue', sans-serif;
   }
 
-  /* Style disabled radio buttons (selected brakes) in bright green */
+  /* Disabled radio buttons */
   input[type="radio"]:disabled {
     cursor: not-allowed;
     appearance: none;
@@ -194,7 +287,7 @@ body{
     margin-right: 8px;
   }
 
-  /* Style checked radio buttons in bright green */
+  /* Checked radio buttons */
   input[type="radio"]:checked {
     appearance: none;
     -webkit-appearance: none;
@@ -206,9 +299,9 @@ body{
     margin-right: 8px;
   }
 
-  /* Basket button styling */
+  /* Basket */
   .basket-button {
-    position: fixed;
+    position: absolute;
     top: 20px;
     right: 20px;
     background-color: #ff0084;
@@ -223,7 +316,7 @@ body{
     z-index: 10000;
     transition: transform 0.2s;
     line-height: 1;
-    width: 350px;
+    width: 230px;
     height: 60px;
     text-align: center;
     display: flex;
@@ -236,9 +329,9 @@ body{
     transform: scale(1.05);
   }
 
-  /* Add to Builds button styling */
+  /* Add to Builds */
   .builds-button {
-    position: fixed;
+    position: absolute;
     top: 180px;
     right: 20px;
     background-color: #ff0084;
@@ -253,7 +346,7 @@ body{
     z-index: 10000;
     transition: transform 0.2s;
     line-height: 1;
-    width: 350px;
+    width: 230px;
     height: 60px;
     text-align: center;
     display: flex;
@@ -268,10 +361,10 @@ body{
 
   /* Build name input styling */
   .build-name-input {
-    position: fixed;
+    position: absolute;
     top: 100px;
     right: 20px;
-    width: 350px;
+    width: 230px;
     padding: 12px;
     font-family: 'Bebas Neue', sans-serif;
     font-size: 18px;
@@ -287,7 +380,7 @@ body{
     color: #ffbb0080;
   }
 
-  /* Success message styling */
+  /* Success */
   .success-message {
     position: fixed;
     top: 50%;
@@ -304,7 +397,7 @@ body{
     animation: fadeInOut 3s ease-in-out;
   }
 
-  /* Error message styling */
+  /* Error */
   .error-message {
     position: fixed;
     top: 50%;
@@ -360,7 +453,7 @@ body{
   <a href="/shopping-cart.html" class="basket-button">🛒 Go to Basket</a>
   <input type="text" class="build-name-input" id="buildNameInput" placeholder="Enter Build Name..." maxlength="30" value="{{ current_build_name if current_build_name else '' }}">
   
-  <!-- Save/Update Build Form -->
+  <!-- Build Form -->
   {% if editing_build_index is defined %}
   <form action="{{ url_for('updateBuild', build_index=editing_build_index) }}" method="POST" style="display: inline;" onsubmit="return saveBuildWithName(event);">
   {% else %}
@@ -374,6 +467,8 @@ body{
     <input type="hidden" name="price" value="{{ price or '' }}">
     <input type="hidden" name="battery_name" value="{{ battery_name or '' }}">
     <input type="hidden" name="battery_price" value="{{ battery_price or '' }}">
+    <input type="hidden" name="battery_voltage" value="{{ battery_voltage or '' }}">
+    <input type="hidden" name="battery_bms" value="{{ battery_bms or '' }}">
     <input type="hidden" name="kit_name" value="{{ kit_name or '' }}">
     <input type="hidden" name="kit_price" value="{{ kit_price or '' }}">
     <input type="hidden" name="torque_arm_name" value="{{ torque_arm_name if torque_arm_name else '' }}">
@@ -407,7 +502,7 @@ body{
     {% endif %}
   </form>
   
-  <!-- Add to Cart Form -->
+  <!-- Cart Form -->
   <form action="{{ url_for('addToCart') }}" method="POST" id="addToCartForm" style="display: inline;" onsubmit="return addToCartWithName(event);">
     <input type="hidden" name="build_name" id="cartBuildNameField">
     <input type="hidden" name="image" value="{{ image or '' }}">
@@ -417,6 +512,8 @@ body{
     <input type="hidden" name="price" value="{{ price or '' }}">
     <input type="hidden" name="battery_name" value="{{ battery_name or '' }}">
     <input type="hidden" name="battery_price" value="{{ battery_price or '' }}">
+    <input type="hidden" name="battery_voltage" value="{{ battery_voltage or '' }}">
+    <input type="hidden" name="battery_bms" value="{{ battery_bms or '' }}">
     <input type="hidden" name="kit_name" value="{{ kit_name or '' }}">
     <input type="hidden" name="kit_price" value="{{ kit_price or '' }}">
     <input type="hidden" name="torque_arm_name" value="{{ torque_arm_name if torque_arm_name else '' }}">
@@ -445,20 +542,88 @@ body{
     <input type="hidden" name="frontplate_price" value="{{ frontplate_price if frontplate_price else '' }}">
     <button type="submit" class="builds-button" style="background-color: #ff0084; top: 260px;">🛒 Add to Cart</button>
   </form>
-  <script>
-    function saveBuildWithName(event) {
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyANNJ-AoREChW9zA31GhESkFpiXbTEfn84",
+      authDomain: "e-bike-part-picker.firebaseapp.com",
+      projectId: "e-bike-part-picker",
+      storageBucket: "e-bike-part-picker.appspot.com",
+      messagingSenderId: "648665577489",
+      appId: "1:648665577489:web:af277a1c8bb0ceff5159b0",
+      measurementId: "G-2M6MD4VYKX"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    async function syncServerAuth(user) {
+      const response = await fetch('/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(user ? {
+          uid: user.uid,
+          email: user.email || '',
+          displayName: user.displayName || ''
+        } : {})
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to sync authentication state with the server');
+      }
+
+      return response.json();
+    }
+
+    // Make auth check available globally
+    window.isUserLoggedIn = false;
+    window.authSessionReadyPromise = Promise.resolve();
+    
+    onAuthStateChanged(auth, (user) => {
+      window.isUserLoggedIn = !!user;
+      window.authSessionReadyPromise = syncServerAuth(user).catch((error) => {
+        console.error('Auth sync error:', error);
+      });
+    });
+
+    // Export functions globally
+    window.saveBuildWithName = function(event) {
+      if (!window.isUserLoggedIn) {
+        event.preventDefault();
+        document.getElementById('loginModal').style.display = 'flex';
+        return false;
+      }
+
       var buildName = document.getElementById('buildNameInput').value.trim();
       if (!buildName) {
         alert('Please enter a name for your build!');
         event.preventDefault();
         return false;
       }
+
+      if (window.authSessionReadyPromise) {
+        event.preventDefault();
+        window.authSessionReadyPromise.finally(() => {
+          document.getElementById('buildNameField').value = buildName;
+          document.getElementById('loading').style.display = 'flex';
+          event.target.submit();
+        });
+        return false;
+      }
+
       document.getElementById('buildNameField').value = buildName;
       document.getElementById('loading').style.display = 'flex';
       return true;
     }
 
-    function addToCartWithName(event) {
+    window.closeLoginModal = function() {
+      document.getElementById('loginModal').style.display = 'none';
+    }
+
+    window.addToCartWithName = function(event) {
       var buildName = document.getElementById('buildNameInput').value.trim();
       document.getElementById('cartBuildNameField').value = buildName || 'Unnamed Build';
       document.getElementById('loading').style.display = 'flex';
@@ -466,7 +631,19 @@ body{
     }
   </script>
   {% endif %}
-  
+    <!-- Login Required Modal -->
+  <div id="loginModal" class="login-modal">
+    <div class="login-modal-content">
+      <button class="login-modal-close" onclick="closeLoginModal()" >×</button>
+      <h2>🔒 Login Required</h2>
+      <p>You must be logged in to save builds.</p>
+      <p>Please log in or create an account to save your builds.</p>
+      <div class="login-modal-buttons">
+        <button class="login-modal-btn login-modal-btn-login" onclick="window.location.href='/login-page.html'">Go to Login</button>
+        <button class="login-modal-btn login-modal-btn-cancel" onclick="closeLoginModal()">Cancel</button>
+      </div>
+    </div>
+  </div>
   <h1 class="HomePage" onclick="window.location.href='/'"> Volt Cycle ⚡︎</h1>
   
   <div class="Frame">
@@ -502,33 +679,33 @@ body{
     <h2> Price: {{ price or "" }}</h2>
   </div>
 
-  <div class="battery-selector">
+  <div class="battery-selector" style="margin: 20px 0;">
     {% if batteries %}
-        <h4>Choose Your Battery</h4>
+    <details style="margin-bottom: 10px; background: rgba(0,0,0,0.3); border: 2px solid #ffbb00; border-radius: 5px; padding: 10px;">
+      <summary style="cursor: pointer; font-size: 18px; color: #ffbb00; font-weight: bold;">Choose Your Battery {% if battery_name %}✓{% endif %}</summary>
+      <form action="{{ url_for('submitBattery') }}" method="POST">
+        <input type="hidden" name="image" value="{{ image or '' }}">
+        <input type="hidden" name="frame_with_battery" value="{{ frame_with_battery or '' }}">
+        <input type="hidden" name="frame_with_battery_kit" value="{{ frame_with_battery_kit or '' }}">
+        <input type="hidden" name="product_name" value="{{ product_name or '' }}">
+        <input type="hidden" name="brand" value="{{ brand or '' }}">
+        <input type="hidden" name="colour" value="{{ colour or '' }}">
+        <input type="hidden" name="price" value="{{ price or '' }}">
+        
+        <div class="option-list" style="margin-top: 10px;">
+          {% for battery in batteries %}
+            <label style="display: block; margin: 8px 0; color: #ffbb00; font-family: 'Bebas Neue', sans-serif; font-size: 18px;">
+              <input type="radio" name="option" value="{{ battery.ID }}" 
+                     {% if battery_name == battery.name %}checked{% endif %}
+                     onchange="this.form.querySelector('.submit-btn').style.display='inline-block'">
+              {{ battery.name }}{% if battery_name == battery.name %} (SELECTED ✓){% endif %} - {{ battery.price }}
+            </label>
+          {% endfor %}
+        </div>
+        <button class="xx submit-btn" type="submit" style="{% if not battery_name %}display: none;{% endif %} margin-top: 10px;">Select Battery</button>
+      </form>
+    </details>
     {% endif %}
-    
-    {% for battery in batteries %}
-    <div class="battery-option">
-        <form action="{{ url_for('submitBattery') }}" method="POST">
-
-          <input type="hidden" name="image" value="{{ image or '' }}">
-          <input type="hidden" name="frame_with_battery" value="{{ frame_with_battery or '' }}">
-          <input type="hidden" name="frame_with_battery_kit" value="{{ frame_with_battery_kit or '' }}">
-          <input type="hidden" name="product_name" value="{{ product_name or '' }}">
-          <input type="hidden" name="brand" value="{{ brand or '' }}">
-          <input type="hidden" name="colour" value="{{ colour or '' }}">
-          <input type="hidden" name="price" value="{{ price or '' }}">
-            
-            <div class="battery-info">
-                <h3>{{ battery.name }}</h3>
-                <p>Price: £{{ "%.2f"|format(battery.price|float) }}</p>
-            </div>
-            <button class="xx" type="submit" name="option" value="{{ battery.ID }}">
-                Select This Battery
-            </button>
-        </form>
-    </div>
-    {% endfor %}
   </div>
 
 
@@ -539,37 +716,61 @@ body{
     <div class="battery-info">
       <h3>{{ battery_name }}</h3>
       <p>Price: £{{ "%.2f"|format(battery_price|replace('£','')|replace('$','')|float) }}</p>
+      {% if battery_voltage %}
+      <p>Voltage: {{ battery_voltage }}</p>
+      {% endif %}
+      {% if battery_bms %}
+      <p>BMS Rating: {{ battery_bms }}</p>
+      {% endif %}
     </div>
   </div>
   {% endif %}
 
    
 
-  {% for kit in kits %}
-  <div class="kit-option">
+  {% if kits %}
+  <div style="margin: 20px 0;">
+    <details style="margin-bottom: 10px; background: rgba(0,0,0,0.3); border: 2px solid #ffbb00; border-radius: 5px; padding: 10px;">
+      <summary style="cursor: pointer; font-size: 18px; color: #ffbb00; font-weight: bold;">Choose Your Kit {% if kit_name %}✓{% endif %}</summary>
       <form action="{{ url_for('submitKit') }}" method="POST">
-          <input type="hidden" name="frame_with_battery_kit" value="{{ frame_with_battery_kit or '' }}">
-          <input type="hidden" name="product_name" value="{{ product_name or '' }}">
-          <input type="hidden" name="brand" value="{{ brand or '' }}">
-          <input type="hidden" name="colour" value="{{ colour or '' }}">
-          <input type="hidden" name="price" value="{{ price or '' }}">
-          <input type="hidden" name="battery_name" value="{{ battery_name or '' }}">
-          <input type="hidden" name="battery_price" value="{{ battery_price or '' }}">
+        <input type="hidden" name="frame_with_battery_kit" value="{{ frame_with_battery_kit or '' }}">
+        <input type="hidden" name="product_name" value="{{ product_name or '' }}">
+        <input type="hidden" name="brand" value="{{ brand or '' }}">
+        <input type="hidden" name="colour" value="{{ colour or '' }}">
+        <input type="hidden" name="price" value="{{ price or '' }}">
+        <input type="hidden" name="battery_name" value="{{ battery_name or '' }}">
+        <input type="hidden" name="battery_price" value="{{ battery_price or '' }}">
+        <input type="hidden" name="battery_voltage" value="{{ battery_voltage or '' }}">
+        <input type="hidden" name="battery_bms" value="{{ battery_bms or '' }}">
         {% if battery_index is defined %}
         <input type="hidden" name="battery_index" value="{{ battery_index }}">
         {% endif %}
-          
-          <div class="kit-info">
-            <h3>{{ kit.kit_name }}</h3>
-            <p>Price: {{ kit.price }}</p>
-          </div>
-              <button class="xx" type="submit" name="option" value="kit{{ loop.index }}">
-              Select This Kit
-              </button>
-          </form>
-   </div>
-
-  {% endfor %}
+        
+        <div class="option-list" style="margin-top: 10px;">
+          {% for kit in kits %}
+            <label style="display: block; margin: 8px 0; color: #ffbb00; font-family: 'Bebas Neue', sans-serif; font-size: 18px;">
+              <input type="radio" name="option" value="kit{{ loop.index }}"
+                     {% if kit_name == kit.kit_name %}checked{% endif %}
+                     onchange="this.form.querySelector('.submit-btn').style.display='inline-block'">
+              {{ kit.kit_name }}{% if kit_name == kit.kit_name %} (SELECTED ✓){% endif %} - {{ kit.price }}
+            </label>
+          {% endfor %}
+        </div>
+        <button class="xx submit-btn" type="submit" styl        # ...existing code...
+        
+        def _normalize_image_path(img):
+            """
+            Normalize an image path string: ignore URLs, return local path if exists, else fallback.
+            """
+            if img and not img.lower().startswith(('http://', 'https://')):
+                full = os.path.join(STATIC_DIR, img)
+                if os.path.exists(full):
+                    return img
+            return 'ProductImages/Frame1.png'  # fallback to a default local image"{% if not kit_name %}display: none;{% endif %} margin-top: 10px;">Select Kit</button>
+      </form>
+    </details>
+  </div>
+  {% endif %}
 
   {% if kit_name or kit_price %}
   <div class="selected-kit">
@@ -585,26 +786,28 @@ body{
 
 
 
-  <!-- OPTIONAL EXTRAS DROPDOWN MENU (shown only after kit selection) -->
+  <!-- OPTIONAL EXTRAS -->
   {% if kit_name %}
   <div class="dropdown-container">
     <div class="dropdown">
     <h3>Optional Extras</h3>
 
-  <!-- SECTION 1: ESSENTIAL -->
+  <!-- Essential -->
   <details>
     <summary>Essential</summary>
     <div class="option-list">
+      {# Temporarily disabled
       <div style="margin-left: 15px; margin-top: 10px;">
         {{ pdm.product_dropdown('Torque Arms', torque_arms, url_for('submitTorqueArms'), 'torque_arm_option', torque_arm_name, torque_arm_price, 'name', 'price', 'torqueArm') }}
       </div>
+      #}
       
       <div style="margin-left: 15px; margin-top: 10px;">
         {{ pdm.product_dropdown('Brake', brakes, url_for('submitBrakes'), 'brake_option', brake_name, brake_price, 'brake_name', 'brake_price', 'brake') }}
       </div>
     </details>
 
-  <!-- SECTION 2: RECOMMENDED -->
+  <!-- Recommended -->
   <details>
     <summary>Recommended</summary>
     <div class="option-list">
@@ -622,7 +825,7 @@ body{
     </div>
   </details>
 
-  <!-- SECTION 3: ACCESSORIES -->
+  <!-- Accessories -->
   <details>
     <summary>Accessories</summary>
     <div class="option-list">
@@ -640,7 +843,7 @@ body{
     </div>
   </details>
 
-  <!-- SECTION 4: FUNCTIONAL UPGRADES -->
+  <!-- Functional Upgrades -->
   <details>
     <summary>Functional Upgrades</summary>
     <div class="option-list">
@@ -652,9 +855,11 @@ body{
         {{ pdm.product_dropdown('Peg', pegs, url_for('submitPegs'), 'peg_option', peg_name, peg_price, 'peg_name', 'peg_price', 'peg') }}
       </div>
       
+      {# Temporarily disabled
       <div style="margin-left: 15px; margin-top: 10px;">
         {{ pdm.product_dropdown('Throttle', surronthrottles, url_for('submitSurronThrottle'), 'surronthrottle_option', surronthrottle_name, surronthrottle_price, 'throttle_name', 'throttle_price', 'surronthrottle') }}
       </div>
+      #}
     </div>
   </details>
  </div>

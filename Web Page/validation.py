@@ -1,21 +1,7 @@
-"""
-Validation module for user inputs and data integrity
-Provides server-side validation for security and data quality
-"""
-
 import re
 
 
 def validate_email(email):
-    """
-    Validates email format using regex pattern
-    
-    Args:
-        email: Email string to validate
-    
-    Returns:
-        dict with 'valid' (bool) and 'message' (str)
-    """
     if not email:
         return {'valid': False, 'message': 'Email is required'}
     
@@ -29,15 +15,6 @@ def validate_email(email):
 
 
 def validate_build_name(build_name):
-    """
-    Validates build name for saved builds
-    
-    Args:
-        build_name: Build name string
-    
-    Returns:
-        dict with 'valid' (bool) and 'message' (str)
-    """
     if not build_name or not build_name.strip():
         return {'valid': False, 'message': 'Build name cannot be empty'}
     
@@ -55,15 +32,6 @@ def validate_build_name(build_name):
 
 
 def sanitize_input(user_input):
-    """
-    Sanitizes user input to prevent XSS and injection attacks
-    
-    Args:
-        user_input: String from user
-    
-    Returns:
-        Sanitized string
-    """
     if not user_input:
         return ''
     
@@ -79,15 +47,6 @@ def sanitize_input(user_input):
 
 
 def validate_price(price_str):
-    """
-    Validates price format and range
-    
-    Args:
-        price_str: Price string (may include £)
-    
-    Returns:
-        dict with 'valid' (bool), 'message' (str), 'value' (float or None)
-    """
     if not price_str:
         return {'valid': False, 'message': 'Price is required', 'value': None}
     
@@ -110,16 +69,6 @@ def validate_price(price_str):
 
 
 def validate_form_data(form_data, required_fields):
-    """
-    Validates form submission data
-    
-    Args:
-        form_data: Dictionary of form data
-        required_fields: List of required field names
-    
-    Returns:
-        dict with 'valid' (bool), 'errors' (list of error messages)
-    """
     errors = []
     
     for field in required_fields:
@@ -135,15 +84,6 @@ def validate_form_data(form_data, required_fields):
 
 
 def validate_search_query(query):
-    """
-    Validates search query to prevent injection
-    
-    Args:
-        query: Search query string
-    
-    Returns:
-        dict with 'valid' (bool), 'message' (str), 'sanitized' (str)
-    """
     if not query:
         return {'valid': True, 'message': '', 'sanitized': ''}
     
@@ -157,15 +97,6 @@ def validate_search_query(query):
 
 
 def validate_quantity(quantity_str):
-    """
-    Validates quantity for shopping cart
-    
-    Args:
-        quantity_str: Quantity as string
-    
-    Returns:
-        dict with 'valid' (bool), 'message' (str), 'value' (int or None)
-    """
     try:
         quantity = int(quantity_str)
         

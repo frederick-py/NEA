@@ -60,6 +60,8 @@ body {
   font-size: 16px;
   margin-right: 10px;
   transition: transform 0.2s;
+  min-width: 180px;
+  text-align: center;
 }
 
 .product-link:hover {
@@ -217,7 +219,7 @@ body {
             <h3>🔋 BATTERY</h3>
             <p>{{ item.battery.name }}</p>
           </div>
-          <div class="item-price" style="font-weight: bold;">£{{ "%.2f"|format(item.battery.price|float) }}</div>
+          <div class="item-price" style="font-weight: bold;">£{{ "%.2f"|format(item.battery.price|replace('£', '')|replace('$','')|replace(',', '')|float) }}</div>
           <div>
             {% if item.battery.link %}
               <a href="{{ item.battery.link }}" target="_blank" class="product-link">🔗 BUY BATTERY</a>
@@ -254,7 +256,7 @@ body {
             <h3>➥ {{ extra_name|replace('_', ' ')|upper }}</h3>
             <p>{{ extra_data.name }}</p>
           </div>
-          <div class="item-price" style="font-weight: bold;">{% if extra_data.price is string and '£' in extra_data.price %}£{{ "%.2f"|format(extra_data.price|replace('£', '')|replace(',', '')|replace(' ', '')|float) }}{% else %}£{{ "%.2f"|format(extra_data.price|float) }}{% endif %}</div>
+          <div class="item-price">{% if extra_data.price is string and '£' in extra_data.price %}{{ extra_data.price }}{% else %}£{{ "%.2f"|format(extra_data.price|float) }}{% endif %}</div>
           <div>
             {% if extra_data.link %}
               <a href="{{ extra_data.link }}" target="_blank" class="product-link">🔗 BUY {{ extra_name|replace('_', ' ')|upper }}</a>
@@ -269,7 +271,7 @@ body {
       </div>
     {% endfor %}
 
-    <!-- Total Section -->
+    <!-- Total -->
     <div class="total-section">
       <h2 style="color: white;">TOTAL PRICE</h2>
       <div class="total-price">£{{ "%.2f"|format(total_price) }}</div>

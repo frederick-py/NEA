@@ -1,0 +1,58 @@
+[
+  {
+    "build_name": "xxx",
+    "timestamp": "2026-03-12T10:35:21.681200",
+    "owner_id": "ELnfxXlgqEU6eGkyoDVMcHOOJok2",
+    "owner_email": "24nyafre@wootton.beds.sch.uk",
+    "frame": {
+      "name": "Marlin 4 2026 Mountain Bike",
+      "brand": "Trek",
+      "colour": "Purple Flip",
+      "price": "\u00a3525.00",
+      "image": "ProductImages/Frame1X.png",
+      "link": "https://www.chainreactioncycles.com/trek-marlin-4-2026-mountain-bike-910406#colcode=91040624"
+    },
+    "battery": {
+      "name": "72V 30AH 80A BMS Samsung 50S",
+      "price": "\u00a3749.00",
+      "link": "https://ebikepoweruk.com/product/samsung-72v-30ah-triangle-bag-lithium-ebike-battery-1500w-5000w-big-capacity-uk/?v=7885444af42e"
+    },
+    "kit": {
+      "name": "29' MTX 72V 3KW 60A UKC1",
+      "price": "\u00a3479.00",
+      "link": "https://ebikepoweruk.com/product/27-5-carrera-electric-bike-conversion-kit-48v-1000w-rear-wheel-battery-e-bike/?v=7885444af42e"
+    },
+    "extras": {
+      "battery_bag": {
+        "name": "Bag 1",
+        "price": " \u00a326.50",
+        "link": ""
+      }
+    }
+  },
+  {
+    "build_name": "xxx",
+    "timestamp": "2026-03-12T10:35:47.073374",
+    "owner_id": "3cM3MKlJv6aJTx1EfibXXtqI7q92",
+    "owner_email": "frederickn468@gmail.com",
+    "frame": {
+      "name": "Marlin 4 2026 Mountain Bike",
+      "brand": "Trek",
+      "colour": "Purple Flip",
+      "price": "\u00a3525.00",
+      "image": "ProductImages/Frame1X.png",
+      "link": "https://www.chainreactioncycles.com/trek-marlin-4-2026-mountain-bike-910406#colcode=91040624"
+    },
+    "battery": {
+      "name": "52V 28AH 50A BMS Samsung 35E",
+      "price": "\u00a3419.00",
+      "link": "https://ebikepoweruk.com/product/52v-28ah-lithium-e-bike-battery-50a-bms-samsung-35e-18650-triangle-ebike-battery-high-quality/?v=7885444af42e"
+    },
+    "kit": {
+      "name": "27.5' MTX 72V 3KW 60A UKC1",
+      "price": "\u00a3479.00",
+      "link": "https://ebikepoweruk.com/product/27-5-carrera-electric-bike-conversion-kit-48v-1000w-rear-wheel-battery-e-bike/?v=7885444af42e"
+    },
+    "extras": {}
+  }
+]
