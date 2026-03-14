@@ -133,15 +133,7 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
     import { getAuth, sendPasswordResetEmail, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-auth.js";
 
-    const firebaseConfig = {
-      apiKey: "AIzaSyANNJ-AoREChW9zA31GhESkFpiXbTEfn84",
-      authDomain: "e-bike-part-picker.firebaseapp.com",
-      projectId: "e-bike-part-picker",
-      storageBucket: "e-bike-part-picker.appspot.com",
-      messagingSenderId: "648665577489",
-      appId: "1:648665577489:web:af277a1c8bb0ceff5159b0",
-      measurementId: "G-2M6MD4VYKX"
-    };
+    const firebaseConfig = {{ firebase_config|tojson }};
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
